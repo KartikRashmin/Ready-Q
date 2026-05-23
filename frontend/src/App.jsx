@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
   ShoppingCart,
-  ChefHat,
   LogOut,
   User,
   Utensils,
@@ -12,7 +11,9 @@ import {
   Trash2,
   ArrowRight,
   Bell,
-  Shield
+  Shield,
+  Search,
+  X
 } from "lucide-react";
 import { apiRequest } from "./lib/api.js";
 
@@ -39,6 +40,16 @@ function clearAuth() {
   localStorage.removeItem(STORAGE_KEY);
 }
 
+function isItemVeg(item) {
+  const name = (item.name || "").toLowerCase();
+  const categoryName = (item.category?.name || "").toLowerCase();
+  const nonVegKeywords = ["chicken", "mutton", "fish", "egg", "meat", "pork", "beef", "non-veg", "nonveg"];
+  if (nonVegKeywords.some(keyword => name.includes(keyword) || categoryName.includes(keyword))) {
+    return false;
+  }
+  return true;
+}
+
 function formatMoney(value) {
   const number = Number(value || 0);
   return `Rs ${number.toFixed(2)}`;
@@ -58,11 +69,19 @@ export default function App() {
   const [orders, setOrders] = useState([]);
   const [adminOrders, setAdminOrders] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState("ALL");
+  const [dietFilter, setDietFilter] = useState("ALL"); // ALL, VEG, NON_VEG
+  const [searchQuery, setSearchQuery] = useState("");
   const [adminFilter, setAdminFilter] = useState("ALL");
   const [authError, setAuthError] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [readyPopup, setReadyPopup] = useState("");
+
+  // Custom Cart and Toast Animation States
+  const [flyingParticles, setFlyingParticles] = useState([]);
+  const [isCartBouncing, setIsCartBouncing] = useState(false);
+  const [addedItems, setAddedItems] = useState(new Set());
+  const [toasts, setToasts] = useState([]);
 
   const [authForm, setAuthForm] = useState({
     name: "",
@@ -118,6 +137,20 @@ export default function App() {
       loadAdminOrders();
     }
   }, [view, auth]);
+
+  useEffect(() => {
+    if (flyingParticles.length > 0) {
+      const unmounted = flyingParticles.filter((p) => !p.isMounted);
+      if (unmounted.length > 0) {
+        const raf = requestAnimationFrame(() => {
+          setFlyingParticles((prev) =>
+            prev.map((p) => (p.isMounted ? p : { ...p, isMounted: true }))
+          );
+        });
+        return () => cancelAnimationFrame(raf);
+      }
+    }
+  }, [flyingParticles]);
 
   async function loadMenu() {
     try {
@@ -291,7 +324,55 @@ export default function App() {
     setAdminOrders([]);
   }
 
-  async function addToCart(itemId) {
+  async function addToCart(itemId, event) {
+    const item = menuById.get(itemId);
+    if (event && item) {
+      const buttonRect = event.currentTarget.getBoundingClientRect();
+      const cartElement = document.querySelector('[aria-label="Cart"]');
+      if (cartElement) {
+        const cartRect = cartElement.getBoundingClientRect();
+        const id = Date.now() + Math.random();
+        
+        const newParticle = {
+          id,
+          startX: buttonRect.left + buttonRect.width / 2 - 18,
+          startY: buttonRect.top + buttonRect.height / 2 - 18,
+          endX: cartRect.left + cartRect.width / 2 - 18,
+          endY: cartRect.top + cartRect.height / 2 - 18,
+          isMounted: false
+        };
+        
+        setFlyingParticles((prev) => [...prev, newParticle]);
+        
+        setTimeout(() => {
+          setFlyingParticles((prev) => prev.filter((p) => p.id !== id));
+          setIsCartBouncing(true);
+          setTimeout(() => setIsCartBouncing(false), 600);
+        }, 800);
+      }
+      
+      // Temporary "Added!" button state
+      setAddedItems((prev) => {
+        const next = new Set(prev);
+        next.add(itemId);
+        return next;
+      });
+      setTimeout(() => {
+        setAddedItems((prev) => {
+          const next = new Set(prev);
+          next.delete(itemId);
+          return next;
+        });
+      }, 1200);
+      
+      // Slide-in Toast notification
+      const toastId = Date.now() + Math.random();
+      setToasts((prev) => [...prev, { id: toastId, item }]);
+      setTimeout(() => {
+        setToasts((prev) => prev.filter((t) => t.id !== toastId));
+      }, 3500);
+    }
+
     try {
       await apiRequest("/api/user/cart/add", {
         method: "POST",
@@ -367,9 +448,28 @@ export default function App() {
     }
   }
 
-  const filteredMenu = selectedCategory === "ALL"
-    ? menuItems
-    : menuItems.filter((item) => item.category?.id === Number(selectedCategory));
+  const filteredMenu = useMemo(() => {
+    return menuItems.filter((item) => {
+      if (selectedCategory !== "ALL" && item.category?.id !== Number(selectedCategory)) {
+        return false;
+      }
+      if (searchQuery.trim()) {
+        const query = searchQuery.toLowerCase();
+        const itemName = (item.name || "").toLowerCase();
+        const itemDesc = (item.description || "").toLowerCase();
+        const catName = (item.category?.name || "").toLowerCase();
+        if (!itemName.includes(query) && !itemDesc.includes(query) && !catName.includes(query)) {
+          return false;
+        }
+      }
+      if (dietFilter === "VEG") {
+        if (!isItemVeg(item)) {
+          return false;
+        }
+      }
+      return true;
+    });
+  }, [menuItems, selectedCategory, searchQuery, dietFilter]);
 
   const statusPriority = {
     PENDING: 0,
@@ -391,43 +491,48 @@ export default function App() {
     : sortedAdminOrders.filter((order) => order.status === adminFilter);
 
   const statusBadge = (status) => {
-    const base = "inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium gap-1";
+    const base = "inline-flex items-center rounded-xl px-2.5 py-1 text-xs font-semibold gap-1.5 border";
     if (status === "PENDING") {
-      return <span className={`${base} bg-yellow-100 text-yellow-800`}><Clock className="h-3 w-3" />Pending</span>;
+      return <span className={`${base} bg-[#E2E8F0] text-[#64748B] border-[#CBD5E1]`}><Clock className="h-3 w-3" />Pending</span>;
     }
     if (status === "PREPARING") {
-      return <span className={`${base} bg-blue-100 text-blue-800`}><ChefHat className="h-3 w-3" />Preparing</span>;
+      return <span className={`${base} bg-[#FEF3C7] text-[#F59E0B] border-[#FDE68A]`}><Clock className="h-3 w-3" />Preparing</span>;
     }
     if (status === "READY") {
-      return <span className={`${base} bg-green-100 text-green-800`}><Bell className="h-3 w-3" />Ready</span>;
+      return <span className={`${base} bg-[#DCFCE7] text-[#22C55E] border-[#BBF7D0]`}><Bell className="h-3 w-3" />Ready</span>;
     }
-    return <span className={`${base} bg-green-100 text-green-800`}><CheckCircle className="h-3 w-3" />Completed</span>;
+    return <span className={`${base} bg-[#DCFCE7] text-[#22C55E] border-[#BBF7D0]`}><CheckCircle className="h-3 w-3" />Completed</span>;
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 text-gray-900">
-      <nav className="bg-white shadow-sm border-b border-gray-200 sticky top-0 z-50">
+    <div className="min-h-screen bg-[#FFFFFF] text-[#1F2937]">
+      <nav className="bg-[#FFFFFF] border-b border-[#E5E7EB] sticky top-0 z-50">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex justify-between h-16">
-            <div className="flex items-center space-x-2">
-              <ChefHat className="h-8 w-8 text-amber-500" />
-              <span className="text-xl font-bold text-gray-900">CampusBites</span>
+            <div className="flex items-center">
+              <img src="/logo.png" alt="readyQ Logo" className="h-10 w-auto object-contain" />
             </div>
 
             {auth && (
               <div className="flex items-center space-x-6">
                 {auth.role === "USER" && (
                   <>
-                    <button onClick={() => setView("menu")} className={`text-sm font-medium ${view === "menu" ? "text-amber-500" : "text-gray-600 hover:text-gray-900"}`}>
+                    <button onClick={() => setView("menu")} className={`text-sm font-semibold transition-colors ${view === "menu" ? "text-[#FF7A00]" : "text-[#6B7280] hover:text-[#1F2937]"}`}>
                       Menu
                     </button>
-                    <button onClick={() => setView("orders")} className={`text-sm font-medium ${view === "orders" ? "text-amber-500" : "text-gray-600 hover:text-gray-900"}`}>
+                    <button onClick={() => setView("orders")} className={`text-sm font-semibold transition-colors ${view === "orders" ? "text-[#FF7A00]" : "text-[#6B7280] hover:text-[#1F2937]"}`}>
                       My Orders
                     </button>
-                    <button onClick={() => setView("cart")} className="relative p-2 text-gray-600 hover:text-amber-500 transition-colors" aria-label="Cart">
-                      <ShoppingCart className="h-6 w-6" />
+                    <button
+                      onClick={() => setView("cart")}
+                      className={`relative p-2 text-[#6B7280] hover:text-[#FF7A00] transition-all duration-300 ${
+                        isCartBouncing ? "animate-cart-pulse text-[#FF7A00] scale-110" : ""
+                      }`}
+                      aria-label="Cart"
+                    >
+                      <ShoppingCart className="h-5 w-5" />
                       {cartCount > 0 && (
-                        <span className="absolute top-0 right-0 inline-flex items-center justify-center px-2 py-1 text-xs font-bold leading-none text-white transform translate-x-1/4 -translate-y-1/4 bg-red-500 rounded-full">
+                        <span className="absolute top-0 right-0 inline-flex items-center justify-center px-1.5 py-0.5 text-[10px] font-bold leading-none text-white transform translate-x-1/4 -translate-y-1/4 bg-[#FF7A00] rounded-full">
                           {cartCount}
                         </span>
                       )}
@@ -435,18 +540,18 @@ export default function App() {
                   </>
                 )}
                 {auth.role === "ADMIN" && (
-                  <button onClick={() => setView("admin")} className={`text-sm font-medium ${view === "admin" ? "text-amber-500" : "text-gray-600 hover:text-gray-900"}`}>
+                  <button onClick={() => setView("admin")} className={`text-sm font-semibold transition-colors ${view === "admin" ? "text-[#FF7A00]" : "text-[#6B7280] hover:text-[#1F2937]"}`}>
                     Dashboard
                   </button>
                 )}
 
-                <div className="flex items-center space-x-3 border-l pl-6 border-gray-200">
-                  <div className="flex items-center space-x-2 text-gray-700">
-                    {auth.role === "ADMIN" ? <Shield className="h-5 w-5" /> : <User className="h-5 w-5" />}
-                    <span className="text-sm font-medium">{auth.name}</span>
+                <div className="flex items-center space-x-3 border-l pl-6 border-[#E5E7EB]">
+                  <div className="flex items-center space-x-2 text-[#6B7280]">
+                    {auth.role === "ADMIN" ? <Shield className="h-4 w-4 text-[#9CA3AF]" /> : <User className="h-4 w-4 text-[#9CA3AF]" />}
+                    <span className="text-sm font-medium text-[#1F2937]">{auth.name}</span>
                   </div>
-                  <button onClick={handleLogout} className="p-2 text-gray-400 hover:text-red-500 transition-colors" title="Logout">
-                    <LogOut className="h-5 w-5" />
+                  <button onClick={handleLogout} className="p-2 text-[#9CA3AF] hover:text-[#DC2626] transition-colors" title="Logout">
+                    <LogOut className="h-4 w-4" />
                   </button>
                 </div>
               </div>
@@ -456,24 +561,24 @@ export default function App() {
       </nav>
 
       {notice && (
-        <div className="mx-auto mt-4 max-w-4xl rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+        <div className="mx-auto mt-4 max-w-4xl rounded-xl border border-[#FF7A00]/25 bg-[#FFF1E6] px-4 py-3 text-sm text-[#FF7A00] font-medium">
           {notice}
         </div>
       )}
 
       {readyPopup && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 px-4">
-          <div className="max-w-md w-full bg-white p-8 rounded-2xl shadow-xl border border-gray-200 text-center">
-            <div className="mx-auto h-14 w-14 bg-amber-50 rounded-full flex items-center justify-center">
-              <Bell className="h-6 w-6 text-amber-600" />
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/20 backdrop-blur-sm px-4">
+          <div className="max-w-md w-full bg-[#FFFFFF] p-7 rounded-2xl shadow-2xl border border-[#E5E7EB] text-center">
+            <div className="mx-auto h-12 w-12 bg-[#FFF1E6] rounded-full flex items-center justify-center">
+              <Bell className="h-5 w-5 text-[#FF7A00]" />
             </div>
-            <h3 className="mt-4 text-xl font-bold text-gray-900">Order Update</h3>
-            <p className="mt-2 text-sm text-gray-600">
+            <h3 className="mt-4 text-lg font-bold text-[#1F2937]">Order Update</h3>
+            <p className="mt-2 text-sm text-[#6B7280]">
               {readyPopup || "Your order is ready. Please pick it up before it gets cold."}
             </p>
             <button
               onClick={() => setReadyPopup("")}
-              className="mt-6 w-full flex justify-center py-3 px-4 border border-transparent text-sm font-medium rounded-lg text-white bg-amber-600 hover:bg-amber-700 transition-colors"
+              className="mt-6 w-full flex justify-center py-2.5 px-4 text-sm font-semibold rounded-xl text-white bg-[#FF7A00] hover:bg-[#E56E00] transition-colors"
             >
               Got it
             </button>
@@ -483,36 +588,38 @@ export default function App() {
 
       <main>
         {!auth && (view === "login" || view === "register") && (
-          <div className="min-h-[calc(100vh-64px)] flex items-center justify-center bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">
-            <div className="max-w-md w-full space-y-8 bg-white p-10 rounded-2xl shadow-xl">
+          <div className="min-h-[calc(100vh-64px)] flex items-center justify-center bg-[#FFFFFF] py-12 px-4 sm:px-6 lg:px-8">
+            <div className="max-w-md w-full space-y-8 bg-[#F5F7FA] p-8 sm:p-10 rounded-2xl border border-[#E5E7EB] shadow-sm">
               <div className="text-center">
-                <ChefHat className="mx-auto h-16 w-16 text-amber-500" />
-                <h2 className="mt-6 text-3xl font-extrabold text-gray-900">
+                <div className="mx-auto h-12 w-auto flex items-center justify-center">
+                  <img src="/icon.png" alt="readyQ Icon" className="h-12 w-auto object-contain" />
+                </div>
+                <h2 className="mt-6 text-2xl font-bold tracking-tight text-[#1F2937]">
                   {view === "login" ? "Sign in to your account" : "Create a new account"}
                 </h2>
-                <p className="mt-2 text-sm text-gray-600">
+                <p className="mt-2 text-sm text-[#6B7280]">
                   {view === "login" ? "Or " : "Already have an account? "}
                   <button
                     onClick={() => {
                       setView(view === "login" ? "register" : "login");
                       setAuthError("");
                     }}
-                    className="font-medium text-amber-600 hover:text-amber-500"
+                    className="font-semibold text-[#FF7A00] hover:text-[#E56E00] transition-colors"
                   >
                     {view === "login" ? "register here" : "sign in here"}
                   </button>
                 </p>
               </div>
 
-              <form className="mt-8 space-y-6" onSubmit={view === "login" ? handleLogin : handleRegister}>
-                <div className="rounded-md shadow-sm space-y-4">
+              <form className="mt-8 space-y-5" onSubmit={view === "login" ? handleLogin : handleRegister}>
+                <div className="space-y-4">
                   {view === "register" && (
                     <div>
                       <label className="sr-only">Full name</label>
                       <input
                         type="text"
                         required
-                        className="appearance-none rounded-lg relative block w-full px-3 py-3 border border-gray-300 placeholder-gray-500 text-gray-900 focus:outline-none focus:ring-amber-500 focus:border-amber-500 focus:z-10 sm:text-sm"
+                        className="appearance-none rounded-xl relative block w-full px-3.5 py-3 border border-[#E5E7EB] placeholder-[#9CA3AF] text-[#1F2937] bg-[#FFFFFF] focus:outline-none focus:ring-4 focus:ring-[#FFF1E6] focus:border-[#FF7A00] sm:text-sm transition-all"
                         placeholder="Full name"
                         value={authForm.name}
                         onChange={(event) => setAuthForm({ ...authForm, name: event.target.value })}
@@ -524,7 +631,7 @@ export default function App() {
                     <input
                       type="email"
                       required
-                      className="appearance-none rounded-lg relative block w-full px-3 py-3 border border-gray-300 placeholder-gray-500 text-gray-900 focus:outline-none focus:ring-amber-500 focus:border-amber-500 focus:z-10 sm:text-sm"
+                      className="appearance-none rounded-xl relative block w-full px-3.5 py-3 border border-[#E5E7EB] placeholder-[#9CA3AF] text-[#1F2937] bg-[#FFFFFF] focus:outline-none focus:ring-4 focus:ring-[#FFF1E6] focus:border-[#FF7A00] sm:text-sm transition-all"
                       placeholder="Email"
                       value={authForm.email}
                       onChange={(event) => setAuthForm({ ...authForm, email: event.target.value })}
@@ -535,7 +642,7 @@ export default function App() {
                     <input
                       type="password"
                       required
-                      className="appearance-none rounded-lg relative block w-full px-3 py-3 border border-gray-300 placeholder-gray-500 text-gray-900 focus:outline-none focus:ring-amber-500 focus:border-amber-500 focus:z-10 sm:text-sm"
+                      className="appearance-none rounded-xl relative block w-full px-3.5 py-3 border border-[#E5E7EB] placeholder-[#9CA3AF] text-[#1F2937] bg-[#FFFFFF] focus:outline-none focus:ring-4 focus:ring-[#FFF1E6] focus:border-[#FF7A00] sm:text-sm transition-all"
                       placeholder="Password"
                       value={authForm.password}
                       onChange={(event) => setAuthForm({ ...authForm, password: event.target.value })}
@@ -546,7 +653,7 @@ export default function App() {
                       <label className="sr-only">Phone</label>
                       <input
                         type="tel"
-                        className="appearance-none rounded-lg relative block w-full px-3 py-3 border border-gray-300 placeholder-gray-500 text-gray-900 focus:outline-none focus:ring-amber-500 focus:border-amber-500 focus:z-10 sm:text-sm"
+                        className="appearance-none rounded-xl relative block w-full px-3.5 py-3 border border-[#E5E7EB] placeholder-[#9CA3AF] text-[#1F2937] bg-[#FFFFFF] focus:outline-none focus:ring-4 focus:ring-[#FFF1E6] focus:border-[#FF7A00] sm:text-sm transition-all"
                         placeholder="Phone"
                         value={authForm.phone}
                         onChange={(event) => setAuthForm({ ...authForm, phone: event.target.value })}
@@ -555,13 +662,13 @@ export default function App() {
                   )}
                 </div>
 
-                {authError && <p className="text-red-500 text-sm text-center font-medium">{authError}</p>}
+                {authError && <p className="text-[#DC2626] text-sm text-center font-medium">{authError}</p>}
 
                 <div>
                   <button
                     type="submit"
                     disabled={busy}
-                    className="group relative w-full flex justify-center py-3 px-4 border border-transparent text-sm font-medium rounded-lg text-white bg-amber-600 hover:bg-amber-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-amber-500 transition-colors disabled:cursor-not-allowed disabled:opacity-70"
+                    className="w-full flex justify-center py-3 px-4 border border-transparent text-sm font-semibold rounded-xl text-[#FFFFFF] bg-[#FF7A00] hover:bg-[#E56E00] focus:outline-none focus:ring-4 focus:ring-[#FFF1E6] transition-all disabled:cursor-not-allowed disabled:opacity-75 shadow-sm"
                   >
                     {busy ? "Please wait..." : view === "login" ? "Sign In" : "Register"}
                   </button>
@@ -573,140 +680,223 @@ export default function App() {
 
         {auth?.role === "USER" && view === "menu" && (
           <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-            <div className="flex justify-between items-end mb-8">
+            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-8">
               <div>
-                <h1 className="text-3xl font-bold text-gray-900">Today&apos;s Menu</h1>
-                <p className="mt-2 text-gray-600">Fresh and hot, ready for you.</p>
+                <h1 className="text-2xl font-bold tracking-tight text-[#1F2937]">Today&apos;s Menu</h1>
+                <p className="mt-1 text-sm text-[#6B7280]">Select items to add to your order.</p>
+              </div>
+              <div className="relative max-w-sm w-full">
+                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#9CA3AF]" />
+                <input
+                  type="text"
+                  placeholder="Search dishes..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full pl-10 pr-10 py-2.5 rounded-xl border border-[#E5E7EB] placeholder-[#9CA3AF] text-[#1F2937] bg-[#FFFFFF] focus:outline-none focus:ring-4 focus:ring-[#FFF1E6] focus:border-[#FF7A00] text-xs font-medium transition-all"
+                />
+                {searchQuery && (
+                  <button
+                    onClick={() => setSearchQuery("")}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 rounded-full hover:bg-[#F5F7FA] text-[#9CA3AF] hover:text-[#1F2937] transition-all"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
               </div>
             </div>
 
-            <div className="flex space-x-2 mb-8 overflow-x-auto pb-2">
-              <button
-                onClick={() => setSelectedCategory("ALL")}
-                className={`px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap transition-colors ${
-                  selectedCategory === "ALL"
-                    ? "bg-amber-500 text-white shadow-sm"
-                    : "bg-white text-gray-600 border border-gray-200 hover:bg-amber-50 hover:text-amber-600"
-                }`}
-              >
-                All
-              </button>
-              {categories.map((category) => (
+            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-8">
+              <div className="flex space-x-2 overflow-x-auto pb-1.5 scrollbar-none w-full md:w-auto">
                 <button
-                  key={category.id}
-                  onClick={() => setSelectedCategory(`${category.id}`)}
-                  className={`px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap transition-colors ${
-                    selectedCategory === `${category.id}`
-                      ? "bg-amber-500 text-white shadow-sm"
-                      : "bg-white text-gray-600 border border-gray-200 hover:bg-amber-50 hover:text-amber-600"
+                  onClick={() => setSelectedCategory("ALL")}
+                  className={`px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
+                    selectedCategory === "ALL"
+                      ? "bg-[#FF7A00] text-[#FFFFFF] shadow-sm"
+                      : "bg-[#FFFFFF] text-[#6B7280] border border-[#E5E7EB] hover:bg-[#F5F7FA] hover:text-[#1F2937]"
                   }`}
                 >
-                  {category.name}
+                  All Categories
                 </button>
-              ))}
+                {categories.map((category) => (
+                  <button
+                    key={category.id}
+                    onClick={() => setSelectedCategory(`${category.id}`)}
+                    className={`px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
+                      selectedCategory === `${category.id}`
+                        ? "bg-[#FF7A00] text-[#FFFFFF] shadow-sm"
+                        : "bg-[#FFFFFF] text-[#6B7280] border border-[#E5E7EB] hover:bg-[#F5F7FA] hover:text-[#1F2937]"
+                    }`}
+                  >
+                    {category.name}
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setDietFilter(dietFilter === "VEG" ? "NON_VEG" : "VEG")}
+                className={`relative inline-flex h-7 w-14 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                  dietFilter === "VEG" ? "bg-[#008A1E]" : "bg-slate-200"
+                }`}
+              >
+                <span
+                  className={`pointer-events-none relative inline-flex h-6 w-6 transform rounded-full bg-white shadow-md transition duration-200 ease-in-out items-center justify-center ${
+                    dietFilter === "VEG" ? "translate-x-7" : "translate-x-0"
+                  }`}
+                >
+                  {dietFilter === "VEG" ? (
+                    <span className="w-3.5 h-3.5 border border-[#16A34A] flex items-center justify-center rounded-sm bg-[#DCFCE7]/30 scale-90">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#16A34A]" />
+                    </span>
+                  ) : (
+                    <span className="w-3.5 h-3.5 border border-[#DC2626] flex items-center justify-center rounded-sm bg-[#FEE2E2]/30 scale-90">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#DC2626]" />
+                    </span>
+                  )}
+                </span>
+              </button>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {filteredMenu.length === 0 ? (
+              <div className="text-center py-16 bg-[#F5F7FA] rounded-2xl border border-[#E5E7EB] p-8 max-w-xl mx-auto mt-4">
+                <Utensils className="mx-auto h-10 w-10 text-[#9CA3AF] mb-4" />
+                <h3 className="text-base font-bold text-[#1F2937]">No dishes found</h3>
+                <p className="mt-1.5 text-xs text-[#6B7280]">We couldn&apos;t find any items matching your search or filters.</p>
+                <button
+                  onClick={() => {
+                    setSearchQuery("");
+                    setSelectedCategory("ALL");
+                    setDietFilter("ALL");
+                  }}
+                  className="mt-6 text-xs font-semibold text-[#FF7A00] hover:text-[#E56E00] transition-colors"
+                >
+                  Reset all filters &rarr;
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {filteredMenu.map((item) => (
-                <div key={item.id} className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden hover:shadow-md transition-shadow">
-                  <div className="h-32 bg-amber-50 flex items-center justify-center text-4xl">
+                <div key={item.id} className="flex flex-col bg-[#F5F7FA] rounded-2xl border border-[#E5E7EB] overflow-hidden hover:shadow-lg transition-all duration-300 h-full">
+                  <div className="h-32 bg-[#FFFFFF] flex items-center justify-center text-4xl shrink-0 overflow-hidden">
                     {item.imageUrl ? (
                       <img src={item.imageUrl} alt={item.name} className="h-full w-full object-cover" />
                     ) : (
-                      <span className="text-3xl font-bold text-amber-600">{item.name?.charAt(0) || "F"}</span>
+                      <span className="text-3xl font-bold text-[#9CA3AF]">{item.name?.charAt(0) || "F"}</span>
                     )}
                   </div>
-                  <div className="p-6">
+                  <div className="p-5 sm:p-6 flex flex-col flex-grow">
                     <div className="flex justify-between items-start">
                       <div>
-                        <span className="text-xs font-semibold text-amber-600 uppercase tracking-wider">
-                          {item.category?.name || "Uncategorized"}
-                        </span>
-                        <h3 className="mt-1 text-lg font-bold text-gray-900">{item.name}</h3>
+                        <div className="flex items-center space-x-1.5">
+                          <span className={`w-3 h-3 border flex items-center justify-center rounded-sm shrink-0 ${
+                            isItemVeg(item) ? 'border-[#16A34A] bg-[#DCFCE7]/30' : 'border-[#DC2626] bg-[#FEE2E2]/30'
+                          }`}>
+                            <span className={`w-1 h-1 rounded-full ${
+                              isItemVeg(item) ? 'bg-[#16A34A]' : 'bg-[#DC2626]'
+                            }`} />
+                          </span>
+                          <span className="text-[10px] font-bold text-[#FF7A00] uppercase tracking-wider">
+                            {item.category?.name || "Uncategorized"}
+                          </span>
+                        </div>
+                        <h3 className="mt-1.5 text-base font-bold text-[#1F2937] leading-tight">{item.name}</h3>
                       </div>
-                      <span className="text-lg font-bold text-green-600">{formatMoney(item.price)}</span>
+                      <span className="text-base font-bold text-[#16A34A] shrink-0 ml-4">{formatMoney(item.price)}</span>
                     </div>
                     {item.description && (
-                      <p className="mt-2 text-sm text-gray-500 line-clamp-2">{item.description}</p>
+                      <p className="mt-2 text-xs text-[#6B7280] line-clamp-2 leading-relaxed">{item.description}</p>
                     )}
+                    <div className="flex-grow"></div>
                     <button
-                      onClick={() => addToCart(item.id)}
+                      onClick={(event) => addToCart(item.id, event)}
                       disabled={!item.available}
-                      className={`mt-6 w-full flex items-center justify-center space-x-2 py-2.5 rounded-xl font-medium transition-all duration-300 ${
-                        item.available
-                          ? "bg-gray-900 hover:bg-gray-800 text-white"
-                          : "bg-gray-400 text-white cursor-not-allowed"
+                      className={`mt-6 w-full flex items-center justify-center space-x-2 py-2.5 rounded-xl text-xs font-semibold transition-all duration-300 ${
+                        !item.available
+                          ? "bg-[#E5E7EB] text-[#9CA3AF] cursor-not-allowed border border-[#E5E7EB]"
+                          : addedItems.has(item.id)
+                          ? "bg-[#16A34A] hover:bg-[#15803D] text-[#FFFFFF] shadow-lg shadow-green-50 scale-[0.98]"
+                          : "bg-[#FF7A00] hover:bg-[#E56E00] text-[#FFFFFF] shadow-sm"
                       }`}
                     >
-                      <Plus className="h-4 w-4" />
-                      <span>{item.available ? "Add to Cart" : "Unavailable"}</span>
+                      {addedItems.has(item.id) ? (
+                        <>
+                          <CheckCircle className="h-4 w-4 animate-scale-up" />
+                          <span>Added!</span>
+                        </>
+                      ) : (
+                        <>
+                          <Plus className="h-4 w-4" />
+                          <span>{item.available ? "Add to Cart" : "Unavailable"}</span>
+                        </>
+                      )}
                     </button>
                   </div>
                 </div>
               ))}
             </div>
-          </section>
-        )}
+          )}
+        </section>
+      )}
 
         {auth?.role === "USER" && view === "cart" && (
           <section className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-            <h1 className="text-3xl font-bold text-gray-900 mb-8">Your Cart</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-[#1F2937] mb-8">Your Cart</h1>
 
             {cart.length === 0 ? (
-              <div className="bg-white rounded-2xl border border-gray-200 p-12 text-center">
-                <ShoppingCart className="mx-auto h-12 w-12 text-gray-300 mb-4" />
-                <h3 className="text-lg font-medium text-gray-900">Your cart is empty</h3>
-                <p className="mt-2 text-gray-500">Looks like you haven&apos;t added any items yet.</p>
-                <button onClick={() => setView("menu")} className="mt-6 text-amber-600 font-medium hover:text-amber-700">
+              <div className="bg-[#F5F7FA] rounded-2xl border border-[#E5E7EB] p-12 text-center">
+                <ShoppingCart className="mx-auto h-10 w-10 text-[#9CA3AF] mb-4" />
+                <h3 className="text-base font-bold text-[#1F2937]">Your cart is empty</h3>
+                <p className="mt-1.5 text-xs text-[#6B7280]">Looks like you haven&apos;t added any delicious items yet.</p>
+                <button onClick={() => setView("menu")} className="mt-6 text-xs font-semibold text-[#FF7A00] hover:text-[#E56E00] transition-colors">
                   Browse Menu &rarr;
                 </button>
               </div>
             ) : (
-              <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
-                <ul className="divide-y divide-gray-200">
+              <div className="bg-[#F5F7FA] rounded-2xl border border-[#E5E7EB] overflow-hidden">
+                <ul className="divide-y divide-[#E5E7EB]">
                   {cart.map((item) => {
                     const menuItem = menuById.get(item.menuItemId);
                     const quantity = item.quantity || 0;
                     return (
-                      <li key={item.menuItemId} className="p-6 flex items-center justify-between">
+                      <li key={item.menuItemId} className="p-5 sm:p-6 flex items-center justify-between hover:bg-[#FFFFFF]/50 transition-colors">
                         <div>
-                          <h4 className="text-lg font-medium text-gray-900">{menuItem?.name || "Item"}</h4>
-                          <p className="text-sm text-gray-500">{formatMoney(menuItem?.price)} x {quantity}</p>
+                          <h4 className="text-sm font-bold text-[#1F2937]">{menuItem?.name || "Item"}</h4>
+                          <p className="text-xs text-[#6B7280] mt-0.5">{formatMoney(menuItem?.price)} &times; {quantity}</p>
                         </div>
                         <div className="flex items-center space-x-4">
-                          <div className="flex items-center gap-2 rounded-full border border-gray-200 px-3 py-1">
-                            <button onClick={() => updateCartItem(item.menuItemId, quantity - 1)} className="text-gray-500 hover:text-amber-600">
+                          <div className="flex items-center gap-2.5 rounded-xl border border-[#E5E7EB] px-3 py-1 bg-[#FFFFFF]">
+                            <button onClick={() => updateCartItem(item.menuItemId, quantity - 1)} className="text-[#9CA3AF] hover:text-[#FF7A00] transition-colors">
                               <Minus className="h-3 w-3" />
                             </button>
-                            <span className="text-sm font-semibold text-gray-800">{quantity}</span>
-                            <button onClick={() => updateCartItem(item.menuItemId, quantity + 1)} className="text-gray-500 hover:text-amber-600">
+                            <span className="text-xs font-bold text-[#1F2937] w-4 text-center">{quantity}</span>
+                            <button onClick={() => updateCartItem(item.menuItemId, quantity + 1)} className="text-[#9CA3AF] hover:text-[#FF7A00] transition-colors">
                               <Plus className="h-3 w-3" />
                             </button>
                           </div>
-                          <button onClick={() => updateCartItem(item.menuItemId, 0)} className="text-red-400 hover:text-red-600">
-                            <Trash2 className="h-5 w-5" />
+                          <button onClick={() => updateCartItem(item.menuItemId, 0)} className="text-[#9CA3AF] hover:text-[#DC2626] p-1.5 rounded-lg hover:bg-[#FEE2E2] transition-colors">
+                            <Trash2 className="h-4.5 w-4.5" />
                           </button>
                         </div>
                       </li>
                     );
                   })}
                 </ul>
-                <div className="bg-gray-50 p-6 border-t border-gray-200">
+                <div className="bg-[#FFFFFF] p-6 border-t border-[#E5E7EB]">
                   <div className="flex justify-between items-center mb-6">
-                    <span className="text-lg font-medium text-gray-900">Total Amount</span>
-                    <span className="text-2xl font-bold text-green-600">{formatMoney(cartTotal)}</span>
+                    <span className="text-sm font-semibold text-[#6B7280]">Total Amount</span>
+                    <span className="text-xl font-bold text-[#16A34A]">{formatMoney(cartTotal)}</span>
                   </div>
                   <button
                     onClick={placeOrder}
                     disabled={busy}
-                    className="w-full flex items-center justify-center space-x-2 bg-amber-500 hover:bg-amber-600 text-white py-3.5 rounded-xl font-bold text-lg transition-colors disabled:cursor-not-allowed disabled:opacity-70"
+                    className="w-full flex items-center justify-center space-x-2 bg-[#FF7A00] hover:bg-[#E56E00] text-white py-3.5 rounded-xl font-semibold text-sm transition-all disabled:cursor-not-allowed disabled:opacity-70 shadow-sm"
                   >
                     <span>Confirm Purchase</span>
-                    <ArrowRight className="h-5 w-5" />
+                    <ArrowRight className="h-4 w-4" />
                   </button>
-                  <div className="mt-6 grid gap-3 md:grid-cols-2">
+                  <div className="mt-6 grid gap-4 md:grid-cols-2">
                     <select
-                      className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm"
+                      className="w-full rounded-xl border border-[#E5E7EB] px-3.5 py-2.5 text-xs focus:ring-4 focus:ring-[#FFF1E6] focus:border-[#FF7A00] focus:outline-none transition-all text-[#1F2937] bg-[#FFFFFF]"
                       value={orderForm.paymentMethod}
                       onChange={(event) => setOrderForm({ ...orderForm, paymentMethod: event.target.value })}
                     >
@@ -716,7 +906,7 @@ export default function App() {
                     </select>
                     <input
                       type="text"
-                      className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm"
+                      className="w-full rounded-xl border border-[#E5E7EB] px-3.5 py-2.5 text-xs focus:ring-4 focus:ring-[#FFF1E6] focus:border-[#FF7A00] focus:outline-none transition-all placeholder-[#9CA3AF] text-[#1F2937] bg-[#FFFFFF]"
                       placeholder="Order notes (optional)"
                       value={orderForm.notes}
                       onChange={(event) => setOrderForm({ ...orderForm, notes: event.target.value })}
@@ -730,37 +920,37 @@ export default function App() {
 
         {auth?.role === "USER" && view === "orders" && (
           <section className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-            <h1 className="text-3xl font-bold text-gray-900 mb-8">My Orders</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-[#1F2937] mb-8">My Orders</h1>
 
             {orders.length === 0 ? (
-              <div className="text-center py-12 bg-white rounded-2xl border border-gray-200">
-                <Utensils className="mx-auto h-12 w-12 text-gray-300 mb-4" />
-                <h3 className="text-lg font-medium text-gray-900">No orders yet</h3>
-                <p className="mt-2 text-gray-500">Go to the menu to place your first order.</p>
+              <div className="text-center py-12 bg-[#F5F7FA] rounded-2xl border border-[#E5E7EB]">
+                <Utensils className="mx-auto h-10 w-10 text-[#9CA3AF] mb-4" />
+                <h3 className="text-base font-bold text-[#1F2937]">No orders yet</h3>
+                <p className="mt-1.5 text-xs text-[#6B7280]">Go to the menu to place your first order.</p>
               </div>
             ) : (
               <div className="space-y-6">
                 {orders.map((order) => (
-                  <div key={order.id} className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
-                    <div className="border-b border-gray-200 bg-gray-50 px-6 py-4 flex items-center justify-between">
+                  <div key={order.id} className="bg-[#F5F7FA] rounded-2xl border border-[#E5E7EB] overflow-hidden">
+                    <div className="border-b border-[#E5E7EB] bg-[#FFFFFF] px-6 py-4 flex items-center justify-between">
                       <div>
-                        <p className="text-sm text-gray-500 font-medium">Order #{String(order.id).slice(-6)}</p>
-                        <p className="text-xs text-gray-400 mt-0.5">{order.createdAt?.replace("T", " ") || "recently"}</p>
+                        <p className="text-xs font-bold text-[#1F2937]">Order #{String(order.id).slice(-6)}</p>
+                        <p className="text-[10px] text-[#9CA3AF] mt-0.5">{order.createdAt?.replace("T", " ") || "recently"}</p>
                       </div>
                       {statusBadge(order.status)}
                     </div>
                     <div className="px-6 py-4">
-                      <ul className="divide-y divide-gray-100">
+                      <ul className="divide-y divide-[#E5E7EB]">
                         {order.orderItems?.map((item) => (
-                          <li key={item.id} className="py-2 flex justify-between text-sm">
-                            <span className="text-gray-700">{item.quantity}x {item.menuItem?.name || "Item"}</span>
-                            <span className="font-medium text-gray-900">{formatMoney(item.unitPrice * item.quantity)}</span>
+                          <li key={item.id} className="py-2.5 flex justify-between text-xs">
+                            <span className="text-[#6B7280]">{item.quantity}&times; {item.menuItem?.name || "Item"}</span>
+                            <span className="font-semibold text-[#1F2937]">{formatMoney(item.unitPrice * item.quantity)}</span>
                           </li>
                         ))}
                       </ul>
-                      <div className="mt-4 pt-4 border-t border-gray-100 flex justify-between items-center">
-                        <span className="font-medium text-gray-900">Total</span>
-                        <span className="font-bold text-lg text-green-600">{formatMoney(order.totalPrice)}</span>
+                      <div className="mt-4 pt-4 border-t border-[#E5E7EB] flex justify-between items-center">
+                        <span className="text-xs font-semibold text-[#6B7280]">Total</span>
+                        <span className="font-bold text-base text-[#16A34A]">{formatMoney(order.totalPrice)}</span>
                       </div>
                     </div>
                   </div>
@@ -774,30 +964,30 @@ export default function App() {
           <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
             <div className="flex justify-between items-center mb-8">
               <div>
-                <h1 className="text-3xl font-bold text-gray-900">Kitchen Dashboard</h1>
-                <p className="mt-2 text-gray-600">Manage incoming orders and update statuses.</p>
+                <h1 className="text-2xl font-bold tracking-tight text-[#1F2937]">Kitchen Dashboard</h1>
+                <p className="mt-1 text-sm text-[#6B7280]">Manage incoming orders and update statuses.</p>
               </div>
-              <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-200 flex space-x-6 text-center">
+              <div className="bg-[#F5F7FA] p-3.5 rounded-xl border border-[#E5E7EB] flex space-x-6 text-center">
                 <div>
-                  <p className="text-2xl font-bold text-gray-900">{sortedAdminOrders.filter((o) => o.status === "PENDING").length}</p>
-                  <p className="text-xs text-gray-500 uppercase font-bold tracking-wider">Pending</p>
+                  <p className="text-xl font-bold text-[#1F2937]">{sortedAdminOrders.filter((o) => o.status === "PENDING").length}</p>
+                  <p className="text-[10px] text-[#9CA3AF] uppercase font-bold tracking-wider">Pending</p>
                 </div>
-                <div>
-                  <p className="text-2xl font-bold text-blue-600">{sortedAdminOrders.filter((o) => o.status === "PREPARING").length}</p>
-                  <p className="text-xs text-gray-500 uppercase font-bold tracking-wider">Preparing</p>
+                <div className="border-l border-[#E5E7EB] pl-6">
+                  <p className="text-xl font-bold text-[#FF7A00]">{sortedAdminOrders.filter((o) => o.status === "PREPARING").length}</p>
+                  <p className="text-[10px] text-[#9CA3AF] uppercase font-bold tracking-wider">Preparing</p>
                 </div>
               </div>
             </div>
 
-            <div className="flex space-x-2 mb-6">
+            <div className="flex space-x-2 mb-6 overflow-x-auto pb-2">
               {["ALL", "PENDING", "PREPARING", "READY", "COMPLETED"].map((filterStatus) => (
                 <button
                   key={filterStatus}
                   onClick={() => setAdminFilter(filterStatus)}
-                  className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
+                  className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
                     adminFilter === filterStatus
-                      ? "bg-amber-500 text-white shadow-sm"
-                      : "bg-white text-gray-600 border border-gray-200 hover:bg-gray-50"
+                      ? "bg-[#FF7A00] text-[#FFFFFF] shadow-sm"
+                      : "bg-[#FFFFFF] text-[#6B7280] border border-[#E5E7EB] hover:bg-[#F5F7FA]"
                   }`}
                 >
                   {filterStatus === "ALL" ? "All Orders" : filterStatus.charAt(0) + filterStatus.slice(1).toLowerCase()}
@@ -805,52 +995,55 @@ export default function App() {
               ))}
             </div>
 
-            <div className="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
+            <div className="bg-[#F5F7FA] rounded-2xl border border-[#E5E7EB] overflow-hidden">
               {filteredAdminOrders.length === 0 ? (
                 <div className="text-center py-16">
-                  <ChefHat className="mx-auto h-12 w-12 text-gray-300 mb-4" />
-                  <h3 className="text-lg font-medium text-gray-900">No {adminFilter !== "ALL" ? adminFilter.toLowerCase() : "active"} orders</h3>
-                  <p className="mt-2 text-gray-500">The kitchen queue is currently empty.</p>
+                  <Utensils className="mx-auto h-10 w-10 text-[#9CA3AF] mb-4" />
+                  <h3 className="text-sm font-bold text-[#1F2937]">No {adminFilter !== "ALL" ? adminFilter.toLowerCase() : "active"} orders</h3>
+                  <p className="mt-1.5 text-xs text-[#6B7280]">The kitchen queue is currently empty.</p>
                 </div>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="min-w-full divide-y divide-gray-200">
-                    <thead className="bg-gray-50">
+                  <table className="min-w-full divide-y divide-[#E5E7EB]">
+                    <thead className="bg-[#FFFFFF]">
                       <tr>
-                        <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Order ID & Time</th>
-                        <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Customer</th>
-                        <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Items</th>
-                        <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Total</th>
-                        <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Status</th>
-                        <th className="px-6 py-4 text-right text-xs font-bold text-gray-500 uppercase tracking-wider">Actions</th>
+                        <th className="px-6 py-3.5 text-left text-[10px] font-bold text-[#9CA3AF] uppercase tracking-wider">Order ID & Time</th>
+                        <th className="px-6 py-3.5 text-left text-[10px] font-bold text-[#9CA3AF] uppercase tracking-wider">Customer</th>
+                        <th className="px-6 py-3.5 text-left text-[10px] font-bold text-[#9CA3AF] uppercase tracking-wider">Items</th>
+                        <th className="px-6 py-3.5 text-left text-[10px] font-bold text-[#9CA3AF] uppercase tracking-wider">Total</th>
+                        <th className="px-6 py-3.5 text-left text-[10px] font-bold text-[#9CA3AF] uppercase tracking-wider">Status</th>
+                        <th className="px-6 py-3.5 text-right text-[10px] font-bold text-[#9CA3AF] uppercase tracking-wider">Actions</th>
                       </tr>
                     </thead>
-                    <tbody className="bg-white divide-y divide-gray-200">
+                    <tbody className="bg-[#F5F7FA] divide-y divide-[#E5E7EB]">
                       {filteredAdminOrders.map((order) => (
-                        <tr key={order.id} className="hover:bg-gray-50 transition-colors">
+                        <tr key={order.id} className="hover:bg-[#FFFFFF]/40 transition-colors">
                           <td className="px-6 py-4 whitespace-nowrap">
-                            <div className="text-sm font-medium text-gray-900">#{String(order.id).slice(-6)}</div>
-                            <div className="text-xs text-gray-500">{order.createdAt?.replace("T", " ") || ""}</div>
+                            <div className="text-xs font-bold text-[#1F2937]">#{String(order.id).slice(-6)}</div>
+                            <div className="text-[10px] text-[#9CA3AF] mt-0.5">{order.createdAt?.replace("T", " ") || ""}</div>
                           </td>
                           <td className="px-6 py-4 whitespace-nowrap">
-                            <div className="text-sm font-medium text-gray-900">{order.user?.name || "Unknown"}</div>
+                            <div className="text-xs font-bold text-[#1F2937]">{order.user?.name || "Unknown"}</div>
                           </td>
                           <td className="px-6 py-4">
-                            <div className="text-sm text-gray-600 max-w-xs">
+                            <div className="text-xs text-[#6B7280] max-w-xs leading-relaxed">
                               {order.orderItems?.map((i) => `${i.quantity}x ${i.menuItem?.name || "Item"}`).join(", ")}
                             </div>
+                            {order.notes && (
+                              <p className="mt-2 text-[10px] text-[#9CA3AF] leading-relaxed"><span className="font-semibold text-[#6B7280]">Note:</span> {order.notes}</p>
+                            )}
                           </td>
                           <td className="px-6 py-4 whitespace-nowrap">
-                            <div className="text-sm font-bold text-gray-900">{formatMoney(order.totalPrice)}</div>
+                            <div className="text-xs font-bold text-[#1F2937]">{formatMoney(order.totalPrice)}</div>
                           </td>
                           <td className="px-6 py-4 whitespace-nowrap">
                             {statusBadge(order.status)}
                           </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                          <td className="px-6 py-4 whitespace-nowrap text-right text-xs font-medium">
                             {order.status === "PENDING" && (
                               <button
                                 onClick={() => updateOrderStatus(order.id, "PREPARING")}
-                                className="text-blue-600 hover:text-blue-900 bg-blue-50 px-3 py-1.5 rounded-lg border border-blue-100 transition-colors"
+                                className="text-[#FF7A00] hover:text-[#E56E00] bg-[#FFF1E6] px-3 py-1.5 rounded-xl border border-[#FF7A00]/25 font-bold tracking-tight text-[10px] transition-colors"
                               >
                                 Accept & Prepare
                               </button>
@@ -858,7 +1051,7 @@ export default function App() {
                             {order.status === "PREPARING" && (
                               <button
                                 onClick={() => updateOrderStatus(order.id, "READY")}
-                                className="text-green-600 hover:text-green-900 bg-green-50 px-3 py-1.5 rounded-lg border border-green-100 transition-colors"
+                                className="text-[#22C55E] hover:text-[#16A34A] bg-[#DCFCE7] px-3 py-1.5 rounded-xl border border-[#22C55E]/25 font-bold tracking-tight text-[10px] transition-colors"
                               >
                                 Mark Ready
                               </button>
@@ -866,7 +1059,7 @@ export default function App() {
                             {order.status === "READY" && (
                               <button
                                 onClick={() => updateOrderStatus(order.id, "COMPLETED")}
-                                className="text-gray-600 hover:text-gray-900 bg-gray-50 px-3 py-1.5 rounded-lg border border-gray-100 transition-colors"
+                                className="text-[#6B7280] hover:text-[#1F2937] bg-[#FFFFFF] px-3 py-1.5 rounded-xl border border-[#E5E7EB] font-bold tracking-tight text-[10px] transition-colors"
                               >
                                 Mark Completed
                               </button>
@@ -882,6 +1075,66 @@ export default function App() {
           </section>
         )}
       </main>
+
+      {/* Toast Notification Container */}
+      <div className="fixed top-20 right-6 z-[9999] flex flex-col gap-3 max-w-sm w-full pointer-events-none">
+        {toasts.map((toast) => (
+          <div
+            key={toast.id}
+            className="bg-[#F5F7FA] border border-[#E5E7EB] rounded-2xl shadow-lg p-3.5 flex items-center gap-3.5 pointer-events-auto animate-toast-slide-in transition-all duration-300"
+          >
+            <div className="h-9 w-9 bg-[#FFF1E6] rounded-xl flex items-center justify-center text-[#FF7A00] font-bold text-sm shrink-0 border border-[#FF7A00]/25 overflow-hidden">
+              {toast.item?.imageUrl ? (
+                <img src={toast.item.imageUrl} alt="" className="h-full w-full object-cover" />
+              ) : (
+                toast.item?.name?.charAt(0) || "✓"
+              )}
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-xs font-bold text-[#1F2937] truncate">Added to Cart!</p>
+              <p className="text-[10px] text-[#6B7280] truncate mt-0.5">{toast.item?.name}</p>
+            </div>
+            <button
+              onClick={() => setView("cart")}
+              className="text-[10px] font-semibold text-[#FF7A00] hover:text-[#E56E00] bg-[#FFF1E6] px-2.5 py-1.5 rounded-xl transition-colors shrink-0"
+            >
+              View Cart
+            </button>
+          </div>
+        ))}
+      </div>
+
+      {/* Curved Flying Particles */}
+      {flyingParticles.map((particle) => (
+        <div
+          key={particle.id}
+          style={{
+            position: "fixed",
+            left: 0,
+            top: 0,
+            transform: particle.isMounted
+              ? `translate3d(${particle.endX}px, 0, 0)`
+              : `translate3d(${particle.startX}px, 0, 0)`,
+            transition: "transform 0.8s linear",
+            pointerEvents: "none",
+            zIndex: 9999,
+          }}
+        >
+          <div
+            className="h-8 w-8 bg-[#FF7A00] text-white font-bold text-xs flex items-center justify-center rounded-full shadow-lg border border-white/50"
+            style={{
+              transform: particle.isMounted
+                ? "translate3d(0, var(--target-y, 0px), 0) scale(0.2)"
+                : "translate3d(0, 0px, 0) scale(1)",
+              transition: "transform 0.8s cubic-bezier(0.06, 0.97, 0.74, 1.25), opacity 0.8s ease-out",
+              opacity: particle.isMounted ? 0.1 : 1,
+              "--target-y": `${particle.endY - particle.startY}px`,
+            }}
+          >
+            +1
+          </div>
+        </div>
+      ))}
     </div>
   );
 }

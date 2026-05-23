@@ -35,7 +35,7 @@ public class AuthService {
                 .password(passwordEncoder.encode(request.getPassword()))
                 .phone(request.getPhone())
                 .role(User.Role.USER)
-                .isActive(true)
+                .active(true)
                 .build();
 
         userRepository.save(user);
