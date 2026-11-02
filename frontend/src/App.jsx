@@ -13,7 +13,9 @@ import {
   Bell,
   Shield,
   Search,
-  X
+  X,
+  Eye,
+  EyeOff
 } from "lucide-react";
 import { apiRequest } from "./lib/api.js";
 
@@ -55,6 +57,14 @@ function formatMoney(value) {
   return `Rs ${number.toFixed(2)}`;
 }
 
+function getInitials(name) {
+  if (!name) return "";
+  const parts = name.trim().split(/\s+/);
+  if (parts.length === 0) return "";
+  if (parts.length === 1) return parts[0].charAt(0).toUpperCase();
+  return (parts[0].charAt(0) + parts[parts.length - 1].charAt(0)).toUpperCase();
+}
+
 export default function App() {
   const [auth, setAuth] = useState(loadAuth());
   const [view, setView] = useState(() => {
@@ -70,6 +80,7 @@ export default function App() {
   const [adminOrders, setAdminOrders] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState("ALL");
   const [dietFilter, setDietFilter] = useState("ALL"); // ALL, VEG, NON_VEG
+  const [showPassword, setShowPassword] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [adminFilter, setAdminFilter] = useState("ALL");
   const [authError, setAuthError] = useState("");
@@ -505,7 +516,7 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[#FFFFFF] text-[#1F2937]">
+    <div className={`min-h-screen bg-[#FFFFFF] text-[#1F2937] ${auth && auth.role === "USER" ? "pb-16 md:pb-0" : ""}`}>
       <nav className="bg-[#FFFFFF] border-b border-[#E5E7EB] sticky top-0 z-50">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex justify-between h-16">
@@ -514,18 +525,18 @@ export default function App() {
             </div>
 
             {auth && (
-              <div className="flex items-center space-x-6">
+              <div className="flex items-center space-x-3 md:space-x-6">
                 {auth.role === "USER" && (
                   <>
-                    <button onClick={() => setView("menu")} className={`text-sm font-semibold transition-colors ${view === "menu" ? "text-[#FF7A00]" : "text-[#6B7280] hover:text-[#1F2937]"}`}>
+                    <button onClick={() => setView("menu")} className={`hidden md:inline-block text-sm font-semibold transition-colors ${view === "menu" ? "text-[#FF7A00]" : "text-[#6B7280] hover:text-[#1F2937]"}`}>
                       Menu
                     </button>
-                    <button onClick={() => setView("orders")} className={`text-sm font-semibold transition-colors ${view === "orders" ? "text-[#FF7A00]" : "text-[#6B7280] hover:text-[#1F2937]"}`}>
+                    <button onClick={() => setView("orders")} className={`hidden md:inline-block text-sm font-semibold transition-colors ${view === "orders" ? "text-[#FF7A00]" : "text-[#6B7280] hover:text-[#1F2937]"}`}>
                       My Orders
                     </button>
                     <button
                       onClick={() => setView("cart")}
-                      className={`relative p-2 text-[#6B7280] hover:text-[#FF7A00] transition-all duration-300 ${
+                      className={`hidden md:relative p-2 text-[#6B7280] hover:text-[#FF7A00] transition-all duration-300 ${
                         isCartBouncing ? "animate-cart-pulse text-[#FF7A00] scale-110" : ""
                       }`}
                       aria-label="Cart"
@@ -545,10 +556,16 @@ export default function App() {
                   </button>
                 )}
 
-                <div className="flex items-center space-x-3 border-l pl-6 border-[#E5E7EB]">
-                  <div className="flex items-center space-x-2 text-[#6B7280]">
+                <div className="flex items-center space-x-3 md:border-l md:pl-6 border-[#E5E7EB]">
+                  <div className="hidden md:flex items-center space-x-2 text-[#6B7280]">
                     {auth.role === "ADMIN" ? <Shield className="h-4 w-4 text-[#9CA3AF]" /> : <User className="h-4 w-4 text-[#9CA3AF]" />}
                     <span className="text-sm font-medium text-[#1F2937]">{auth.name}</span>
+                  </div>
+                  <div
+                    className="flex md:hidden items-center justify-center h-9 w-9 rounded-full bg-gradient-to-br from-[#FF7A00] to-[#FF9E43] text-white text-xs font-extrabold shadow-sm select-none"
+                    title={auth.name}
+                  >
+                    {getInitials(auth.name)}
                   </div>
                   <button onClick={handleLogout} className="p-2 text-[#9CA3AF] hover:text-[#DC2626] transition-colors" title="Logout">
                     <LogOut className="h-4 w-4" />
@@ -588,8 +605,8 @@ export default function App() {
 
       <main>
         {!auth && (view === "login" || view === "register") && (
-          <div className="min-h-[calc(100vh-64px)] flex items-center justify-center bg-[#FFFFFF] py-12 px-4 sm:px-6 lg:px-8">
-            <div className="max-w-md w-full space-y-8 bg-[#F5F7FA] p-8 sm:p-10 rounded-2xl border border-[#E5E7EB] shadow-sm">
+          <div className="min-h-[calc(100vh-64px)] flex items-center justify-center bg-[#FFFFFF] py-6 sm:py-12 px-4 sm:px-6 lg:px-8">
+            <div className="max-w-md w-full space-y-8 bg-transparent sm:bg-[#F5F7FA] p-4 sm:p-10 rounded-2xl border-0 sm:border border-[#E5E7EB] shadow-none sm:shadow-sm">
               <div className="text-center">
                 <div className="mx-auto h-12 w-auto flex items-center justify-center">
                   <img src="/icon.png" alt="readyQ Icon" className="h-12 w-auto object-contain" />
@@ -637,16 +654,24 @@ export default function App() {
                       onChange={(event) => setAuthForm({ ...authForm, email: event.target.value })}
                     />
                   </div>
-                  <div>
+                  <div className="relative">
                     <label className="sr-only">Password</label>
                     <input
-                      type="password"
+                      type={showPassword ? "text" : "password"}
                       required
-                      className="appearance-none rounded-xl relative block w-full px-3.5 py-3 border border-[#E5E7EB] placeholder-[#9CA3AF] text-[#1F2937] bg-[#FFFFFF] focus:outline-none focus:ring-4 focus:ring-[#FFF1E6] focus:border-[#FF7A00] sm:text-sm transition-all"
+                      className="appearance-none rounded-xl relative block w-full pl-3.5 pr-11 py-3 border border-[#E5E7EB] placeholder-[#9CA3AF] text-[#1F2937] bg-[#FFFFFF] focus:outline-none focus:ring-4 focus:ring-[#FFF1E6] focus:border-[#FF7A00] sm:text-sm transition-all"
                       placeholder="Password"
                       value={authForm.password}
                       onChange={(event) => setAuthForm({ ...authForm, password: event.target.value })}
                     />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      className="absolute inset-y-0 right-0 flex items-center pr-3.5 text-[#9CA3AF] hover:text-[#FF7A00] transition-colors"
+                      title={showPassword ? "Hide Password" : "Show Password"}
+                    >
+                      {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+                    </button>
                   </div>
                   {view === "register" && (
                     <div>
@@ -858,12 +883,12 @@ export default function App() {
                     const menuItem = menuById.get(item.menuItemId);
                     const quantity = item.quantity || 0;
                     return (
-                      <li key={item.menuItemId} className="p-5 sm:p-6 flex items-center justify-between hover:bg-[#FFFFFF]/50 transition-colors">
+                      <li key={item.menuItemId} className="p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-[#FFFFFF]/50 transition-colors">
                         <div>
                           <h4 className="text-sm font-bold text-[#1F2937]">{menuItem?.name || "Item"}</h4>
                           <p className="text-xs text-[#6B7280] mt-0.5">{formatMoney(menuItem?.price)} &times; {quantity}</p>
                         </div>
-                        <div className="flex items-center space-x-4">
+                        <div className="flex items-center justify-between sm:justify-end space-x-4 w-full sm:w-auto">
                           <div className="flex items-center gap-2.5 rounded-xl border border-[#E5E7EB] px-3 py-1 bg-[#FFFFFF]">
                             <button onClick={() => updateCartItem(item.menuItemId, quantity - 1)} className="text-[#9CA3AF] hover:text-[#FF7A00] transition-colors">
                               <Minus className="h-3 w-3" />
@@ -962,12 +987,12 @@ export default function App() {
 
         {auth?.role === "ADMIN" && view === "admin" && (
           <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-            <div className="flex justify-between items-center mb-8">
+            <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 mb-8">
               <div>
                 <h1 className="text-2xl font-bold tracking-tight text-[#1F2937]">Kitchen Dashboard</h1>
                 <p className="mt-1 text-sm text-[#6B7280]">Manage incoming orders and update statuses.</p>
               </div>
-              <div className="bg-[#F5F7FA] p-3.5 rounded-xl border border-[#E5E7EB] flex space-x-6 text-center">
+              <div className="bg-[#F5F7FA] p-3.5 rounded-xl border border-[#E5E7EB] flex space-x-6 text-center self-start sm:self-auto">
                 <div>
                   <p className="text-xl font-bold text-[#1F2937]">{sortedAdminOrders.filter((o) => o.status === "PENDING").length}</p>
                   <p className="text-[10px] text-[#9CA3AF] uppercase font-bold tracking-wider">Pending</p>
@@ -995,55 +1020,147 @@ export default function App() {
               ))}
             </div>
 
-            <div className="bg-[#F5F7FA] rounded-2xl border border-[#E5E7EB] overflow-hidden">
+            <div className="bg-transparent md:bg-[#F5F7FA] rounded-2xl border-0 md:border border-[#E5E7EB] overflow-hidden">
               {filteredAdminOrders.length === 0 ? (
-                <div className="text-center py-16">
+                <div className="text-center py-16 bg-[#F5F7FA] rounded-2xl border border-[#E5E7EB]">
                   <Utensils className="mx-auto h-10 w-10 text-[#9CA3AF] mb-4" />
                   <h3 className="text-sm font-bold text-[#1F2937]">No {adminFilter !== "ALL" ? adminFilter.toLowerCase() : "active"} orders</h3>
                   <p className="mt-1.5 text-xs text-[#6B7280]">The kitchen queue is currently empty.</p>
                 </div>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="min-w-full divide-y divide-[#E5E7EB]">
-                    <thead className="bg-[#FFFFFF]">
-                      <tr>
-                        <th className="px-6 py-3.5 text-left text-[10px] font-bold text-[#9CA3AF] uppercase tracking-wider">Order ID & Time</th>
-                        <th className="px-6 py-3.5 text-left text-[10px] font-bold text-[#9CA3AF] uppercase tracking-wider">Customer</th>
-                        <th className="px-6 py-3.5 text-left text-[10px] font-bold text-[#9CA3AF] uppercase tracking-wider">Items</th>
-                        <th className="px-6 py-3.5 text-left text-[10px] font-bold text-[#9CA3AF] uppercase tracking-wider">Total</th>
-                        <th className="px-6 py-3.5 text-left text-[10px] font-bold text-[#9CA3AF] uppercase tracking-wider">Status</th>
-                        <th className="px-6 py-3.5 text-right text-[10px] font-bold text-[#9CA3AF] uppercase tracking-wider">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody className="bg-[#F5F7FA] divide-y divide-[#E5E7EB]">
-                      {filteredAdminOrders.map((order) => (
-                        <tr key={order.id} className="hover:bg-[#FFFFFF]/40 transition-colors">
-                          <td className="px-6 py-4 whitespace-nowrap">
-                            <div className="text-xs font-bold text-[#1F2937]">#{String(order.id).slice(-6)}</div>
-                            <div className="text-[10px] text-[#9CA3AF] mt-0.5">{order.createdAt?.replace("T", " ") || ""}</div>
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap">
-                            <div className="text-xs font-bold text-[#1F2937]">{order.user?.name || "Unknown"}</div>
-                          </td>
-                          <td className="px-6 py-4">
-                            <div className="text-xs text-[#6B7280] max-w-xs leading-relaxed">
-                              {order.orderItems?.map((i) => `${i.quantity}x ${i.menuItem?.name || "Item"}`).join(", ")}
+                <>
+                  {/* Desktop Table View */}
+                  <div className="hidden md:block overflow-x-auto">
+                    <table className="min-w-full divide-y divide-[#E5E7EB]">
+                      <thead className="bg-[#FFFFFF]">
+                        <tr>
+                          <th className="px-6 py-3.5 text-left text-[10px] font-bold text-[#9CA3AF] uppercase tracking-wider">Order ID & Time</th>
+                          <th className="px-6 py-3.5 text-left text-[10px] font-bold text-[#9CA3AF] uppercase tracking-wider">Customer</th>
+                          <th className="px-6 py-3.5 text-left text-[10px] font-bold text-[#9CA3AF] uppercase tracking-wider">Items</th>
+                          <th className="px-6 py-3.5 text-left text-[10px] font-bold text-[#9CA3AF] uppercase tracking-wider">Total</th>
+                          <th className="px-6 py-3.5 text-left text-[10px] font-bold text-[#9CA3AF] uppercase tracking-wider">Status</th>
+                          <th className="px-6 py-3.5 text-right text-[10px] font-bold text-[#9CA3AF] uppercase tracking-wider">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="bg-[#F5F7FA] divide-y divide-[#E5E7EB]">
+                        {filteredAdminOrders.map((order) => (
+                          <tr key={order.id} className="hover:bg-[#FFFFFF]/40 transition-colors">
+                            <td className="px-6 py-4 whitespace-nowrap">
+                              <div className="text-xs font-bold text-[#1F2937]">#{String(order.id).slice(-6)}</div>
+                              <div className="text-[10px] text-[#9CA3AF] mt-0.5">{order.createdAt?.replace("T", " ") || ""}</div>
+                            </td>
+                            <td className="px-6 py-4 whitespace-nowrap">
+                              <div className="text-xs font-bold text-[#1F2937]">{order.user?.name || "Unknown"}</div>
+                            </td>
+                            <td className="px-6 py-4">
+                              <div className="text-xs text-[#6B7280] max-w-xs leading-relaxed">
+                                {order.orderItems?.map((i) => `${i.quantity}x ${i.menuItem?.name || "Item"}`).join(", ")}
+                              </div>
+                              {order.notes && (
+                                <p className="mt-2 text-[10px] text-[#9CA3AF] leading-relaxed"><span className="font-semibold text-[#6B7280]">Note:</span> {order.notes}</p>
+                              )}
+                            </td>
+                            <td className="px-6 py-4 whitespace-nowrap">
+                              <div className="text-xs font-bold text-[#1F2937]">{formatMoney(order.totalPrice)}</div>
+                            </td>
+                            <td className="px-6 py-4 whitespace-nowrap">
+                              {statusBadge(order.status)}
+                            </td>
+                            <td className="px-6 py-4 whitespace-nowrap text-right text-xs font-medium">
+                              {order.status === "PENDING" && (
+                                <button
+                                  onClick={() => updateOrderStatus(order.id, "PREPARING")}
+                                  className="text-[#FF7A00] hover:text-[#E56E00] bg-[#FFF1E6] px-3 py-1.5 rounded-xl border border-[#FF7A00]/25 font-bold tracking-tight text-[10px] transition-colors"
+                                >
+                                  Accept & Prepare
+                                </button>
+                              )}
+                              {order.status === "PREPARING" && (
+                                <button
+                                  onClick={() => updateOrderStatus(order.id, "READY")}
+                                  className="text-[#22C55E] hover:text-[#16A34A] bg-[#DCFCE7] px-3 py-1.5 rounded-xl border border-[#22C55E]/25 font-bold tracking-tight text-[10px] transition-colors"
+                                >
+                                  Mark Ready
+                                </button>
+                              )}
+                              {order.status === "READY" && (
+                                <button
+                                  onClick={() => updateOrderStatus(order.id, "COMPLETED")}
+                                  className="text-[#6B7280] hover:text-[#1F2937] bg-[#FFFFFF] px-3 py-1.5 rounded-xl border border-[#E5E7EB] font-bold tracking-tight text-[10px] transition-colors"
+                                >
+                                  Mark Completed
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Mobile Cards List View */}
+                  <div className="block md:hidden space-y-4 p-1">
+                    {filteredAdminOrders.map((order) => (
+                      <div
+                        key={order.id}
+                        className="bg-[#FFFFFF] rounded-2xl border border-[#E5E7EB]/80 shadow-[0_4px_16px_rgba(0,0,0,0.02)] overflow-hidden transition-all duration-300"
+                      >
+                        {/* Top Bar: Order ID, Timestamp & Status */}
+                        <div className="px-5 py-4 border-b border-[#F5F7FA] flex justify-between items-center bg-[#FAFBFC]/50">
+                          <div>
+                            <span className="text-sm font-extrabold text-[#1F2937]">Order #{String(order.id).slice(-6)}</span>
+                            <span className="block text-[10px] text-[#9CA3AF] mt-0.5 font-medium">
+                              {order.createdAt?.replace("T", " ").slice(5, 16) || "recently"}
+                            </span>
+                          </div>
+                          {statusBadge(order.status)}
+                        </div>
+
+                        {/* Customer Info */}
+                        <div className="px-5 pt-4 pb-3 flex items-center justify-between">
+                          <div className="flex items-center gap-2.5">
+                            <div className="h-8 w-8 rounded-full bg-[#FFF1E6] flex items-center justify-center text-[#FF7A00] font-bold text-[10px] border border-[#FF7A00]/10 shrink-0">
+                              {getInitials(order.user?.name || "Unknown")}
                             </div>
-                            {order.notes && (
-                              <p className="mt-2 text-[10px] text-[#9CA3AF] leading-relaxed"><span className="font-semibold text-[#6B7280]">Note:</span> {order.notes}</p>
-                            )}
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap">
-                            <div className="text-xs font-bold text-[#1F2937]">{formatMoney(order.totalPrice)}</div>
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap">
-                            {statusBadge(order.status)}
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-right text-xs font-medium">
+                            <div>
+                              <span className="text-xs font-bold text-[#1F2937] block">{order.user?.name || "Unknown"}</span>
+                              <span className="text-[9px] text-[#9CA3AF] block font-medium">Customer</span>
+                            </div>
+                          </div>
+                          <span className="text-[9px] font-bold text-[#9CA3AF] bg-[#F5F7FA] px-2.5 py-1 rounded-lg border border-[#E5E7EB]/50">
+                            {order.paymentMethod}
+                          </span>
+                        </div>
+
+                        {/* Items List (Receipt Style) */}
+                        <div className="px-5 py-3 border-t border-b border-[#F5F7FA] space-y-2.5">
+                          {order.orderItems?.map((i) => (
+                            <div key={i.id} className="flex justify-between items-center text-xs">
+                              <span className="text-[#4B5563] font-medium">{i.menuItem?.name || "Item"}</span>
+                              <span className="text-[#1F2937] font-bold">Qty: {i.quantity}</span>
+                            </div>
+                          ))}
+
+                          {/* Customer Notes */}
+                          {order.notes && (
+                            <div className="mt-3 border-l-2 border-[#FF7A00] bg-[#FFF9F2] px-3 py-2 rounded-r-xl text-xs text-[#C25E00] leading-relaxed font-medium">
+                              <span className="font-extrabold text-[#D95B00]">Note:</span> {order.notes}
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Footer: Price and Touch Actions */}
+                        <div className="px-5 py-4 flex justify-between items-center bg-[#FAFBFC]/30">
+                          <div>
+                            <span className="text-[9px] font-bold text-[#9CA3AF] uppercase tracking-wider block">Total Amount</span>
+                            <span className="text-base font-extrabold text-[#16A34A]">{formatMoney(order.totalPrice)}</span>
+                          </div>
+
+                          <div>
                             {order.status === "PENDING" && (
                               <button
                                 onClick={() => updateOrderStatus(order.id, "PREPARING")}
-                                className="text-[#FF7A00] hover:text-[#E56E00] bg-[#FFF1E6] px-3 py-1.5 rounded-xl border border-[#FF7A00]/25 font-bold tracking-tight text-[10px] transition-colors"
+                                className="text-white bg-[#FF7A00] hover:bg-[#E56E00] active:scale-[0.97] px-4.5 py-2.5 rounded-xl font-bold tracking-tight text-xs shadow-sm transition-all"
                               >
                                 Accept & Prepare
                               </button>
@@ -1051,7 +1168,7 @@ export default function App() {
                             {order.status === "PREPARING" && (
                               <button
                                 onClick={() => updateOrderStatus(order.id, "READY")}
-                                className="text-[#22C55E] hover:text-[#16A34A] bg-[#DCFCE7] px-3 py-1.5 rounded-xl border border-[#22C55E]/25 font-bold tracking-tight text-[10px] transition-colors"
+                                className="text-white bg-[#22C55E] hover:bg-[#16A34A] active:scale-[0.97] px-4.5 py-2.5 rounded-xl font-bold tracking-tight text-xs shadow-sm transition-all"
                               >
                                 Mark Ready
                               </button>
@@ -1059,17 +1176,17 @@ export default function App() {
                             {order.status === "READY" && (
                               <button
                                 onClick={() => updateOrderStatus(order.id, "COMPLETED")}
-                                className="text-[#6B7280] hover:text-[#1F2937] bg-[#FFFFFF] px-3 py-1.5 rounded-xl border border-[#E5E7EB] font-bold tracking-tight text-[10px] transition-colors"
+                                className="text-[#1F2937] bg-[#FFFFFF] hover:bg-[#F5F7FA] active:scale-[0.97] px-4.5 py-2.5 rounded-xl border border-[#E5E7EB] font-bold tracking-tight text-xs shadow-sm transition-all"
                               >
                                 Mark Completed
                               </button>
                             )}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </>
               )}
             </div>
           </section>
@@ -1077,7 +1194,7 @@ export default function App() {
       </main>
 
       {/* Toast Notification Container */}
-      <div className="fixed top-20 right-6 z-[9999] flex flex-col gap-3 max-w-sm w-full pointer-events-none">
+      <div className="fixed top-20 right-4 left-4 md:left-auto md:right-6 md:w-80 max-w-sm z-[9999] flex flex-col gap-3 pointer-events-none">
         {toasts.map((toast) => (
           <div
             key={toast.id}
@@ -1135,6 +1252,53 @@ export default function App() {
           </div>
         </div>
       ))}
+
+      {/* Mobile Bottom Navigation Bar */}
+      {auth && auth.role === "USER" && (
+        <div className="fixed bottom-0 left-0 right-0 z-50 bg-[#FFFFFF] border-t border-[#E5E7EB] shadow-[0_-4px_12px_rgba(0,0,0,0.05)] md:hidden">
+          <div className="flex justify-around items-center h-16">
+            {/* Menu Tab */}
+            <button
+              onClick={() => setView("menu")}
+              className={`flex flex-col items-center justify-center w-full h-full gap-1 transition-all ${
+                view === "menu" ? "text-[#FF7A00]" : "text-[#9CA3AF]"
+              }`}
+            >
+              <Utensils className={`h-5 w-5 transition-transform duration-200 ${view === "menu" ? "scale-110" : ""}`} />
+              <span className="text-[10px] font-bold tracking-tight uppercase">Menu</span>
+            </button>
+
+            {/* Cart Tab */}
+            <button
+              onClick={() => setView("cart")}
+              className={`relative flex flex-col items-center justify-center w-full h-full gap-1 transition-all ${
+                view === "cart" ? "text-[#FF7A00]" : "text-[#9CA3AF]"
+              }`}
+            >
+              <div className="relative">
+                <ShoppingCart className={`h-5 w-5 transition-transform duration-200 ${view === "cart" ? "scale-110" : ""}`} />
+                {cartCount > 0 && (
+                  <span className="absolute -top-1.5 -right-2 inline-flex items-center justify-center px-1.5 py-0.5 text-[9px] font-extrabold leading-none text-white bg-[#FF7A00] rounded-full border border-white">
+                    {cartCount}
+                  </span>
+                )}
+              </div>
+              <span className="text-[10px] font-bold tracking-tight uppercase">Cart</span>
+            </button>
+
+            {/* Orders Tab */}
+            <button
+              onClick={() => setView("orders")}
+              className={`flex flex-col items-center justify-center w-full h-full gap-1 transition-all ${
+                view === "orders" ? "text-[#FF7A00]" : "text-[#9CA3AF]"
+              }`}
+            >
+              <Clock className={`h-5 w-5 transition-transform duration-200 ${view === "orders" ? "scale-110" : ""}`} />
+              <span className="text-[10px] font-bold tracking-tight uppercase">Orders</span>
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
