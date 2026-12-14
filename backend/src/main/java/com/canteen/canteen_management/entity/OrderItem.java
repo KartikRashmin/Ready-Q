@@ -7,7 +7,8 @@ import java.math.BigDecimal;
 
 @Entity
 @Table(name = "order_items")
-@Data
+@Getter
+@Setter
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
@@ -22,9 +23,14 @@ public class OrderItem {
     @JoinColumn(name = "order_id", nullable = false)
     private Order order;
 
+    // Nullable so Flyway ON DELETE SET NULL preserves history after a menu item is removed.
     @ManyToOne
-    @JoinColumn(name = "menu_item_id", nullable = false)
+    @JoinColumn(name = "menu_item_id")
     private MenuItem menuItem;
+
+    // Snapshot of the menu-item name at order time (survives renames/deletes).
+    @Column(name = "item_name", nullable = false)
+    private String itemName;
 
     @Column(nullable = false)
     private Integer quantity;

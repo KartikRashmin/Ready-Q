@@ -7,7 +7,8 @@ import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "menu_items")
-@Data
+@Getter
+@Setter
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
@@ -32,8 +33,13 @@ public class MenuItem {
     @Column(name = "prep_time_minutes")
     private Integer prepTimeMinutes;
 
+    @Builder.Default
     @Column(name = "is_available")
     private Boolean available = true;
+
+    @Builder.Default
+    @Column(name = "is_veg")
+    private Boolean veg = true;
 
     @Column(name = "image_url")
     private String imageUrl;
@@ -43,6 +49,8 @@ public class MenuItem {
 
     @PrePersist
     protected void onCreate() {
-        createdAt = LocalDateTime.now();
+        if (createdAt == null) {
+            createdAt = LocalDateTime.now();
+        }
     }
 }

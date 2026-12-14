@@ -15,13 +15,18 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
+import java.io.IOException;
+import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
+
 
 @Configuration
 @EnableWebSecurity
@@ -59,10 +64,16 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf.disable())
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/**").permitAll()
-                    .requestMatchers("/api/menu/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/menu/**").permitAll()
                         .requestMatchers("/api/admin/**").hasAuthority("ROLE_ADMIN")
-                        .requestMatchers("/api/user/**").hasAuthority("ROLE_USER")
+                        .requestMatchers("/api/student/**").hasAuthority("ROLE_STUDENT")
                         .anyRequest().authenticated()
+                )
+                .exceptionHandling(ex -> ex
+                        .authenticationEntryPoint((request, response, authException) ->
+                                writeErrorJson(response, 401, authException))
+                        .accessDeniedHandler((request, response, accessDeniedException) ->
+                                writeErrorJson(response, 403, accessDeniedException))
                 )
                 .sessionManagement(session -> session
                         .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
@@ -74,6 +85,21 @@ public class SecurityConfig {
                 );
 
         return http.build();
+    }
+
+    private static void writeErrorJson(jakarta.servlet.http.HttpServletResponse response,
+                                       int status, Exception ex) throws IOException {
+        String message = status == 401 ? "Authentication required" : "Access denied";
+        String error = status == 401 ? "Unauthorized" : "Forbidden";
+        // Messages/error strings here are static (no user input), so manual JSON is safe.
+        String body = "{\"timestamp\":\"" + LocalDateTime.now() + "\""
+                + ",\"status\":" + status
+                + ",\"error\":\"" + error + "\""
+                + ",\"message\":\"" + message + "\""
+                + ",\"fieldErrors\":{}}";
+        response.setStatus(status);
+        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        response.getWriter().write(body);
     }
 
     @Bean

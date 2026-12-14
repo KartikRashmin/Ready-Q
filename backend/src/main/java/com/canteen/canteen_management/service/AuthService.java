@@ -6,6 +6,8 @@ import com.canteen.canteen_management.dto.AuthResponse;
 import com.canteen.canteen_management.dto.LoginRequest;
 import com.canteen.canteen_management.dto.RegisterRequest;
 import com.canteen.canteen_management.entity.User;
+import com.canteen.canteen_management.exception.ConflictException;
+import com.canteen.canteen_management.exception.ResourceNotFoundException;
 import com.canteen.canteen_management.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -26,7 +28,7 @@ public class AuthService {
 
     public AuthResponse register(RegisterRequest request) {
         if (userRepository.existsByEmail(request.getEmail())) {
-            throw new RuntimeException("Email already registered");
+            throw new ConflictException("Email already registered");
         }
 
         User user = User.builder()
@@ -34,7 +36,7 @@ public class AuthService {
                 .email(request.getEmail())
                 .password(passwordEncoder.encode(request.getPassword()))
                 .phone(request.getPhone())
-                .role(User.Role.USER)
+                .role(User.Role.STUDENT)
                 .active(true)
                 .build();
 
@@ -51,7 +53,7 @@ public class AuthService {
                         request.getEmail(), request.getPassword()));
 
         User user = userRepository.findByEmail(request.getEmail())
-                .orElseThrow(() -> new RuntimeException("User not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
         UserDetails userDetails = userDetailsService.loadUserByUsername(user.getEmail());
         String token = jwtService.generateToken(userDetails);

@@ -2,8 +2,9 @@ package com.canteen.canteen_management.service;
 
 import com.canteen.canteen_management.dto.CartItemDto;
 import com.canteen.canteen_management.entity.MenuItem;
+import com.canteen.canteen_management.exception.BadRequestException;
+import com.canteen.canteen_management.exception.ResourceNotFoundException;
 import com.canteen.canteen_management.repository.MenuItemRepository;
-import com.canteen.canteen_management.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -16,7 +17,8 @@ public class CartService {
 
     private final MenuItemRepository menuItemRepository;
 
-    // Cart stored in memory per user: userId -> list of cart items
+    // Cart stored in memory per user: userId -> list of cart items.
+    // NOTE (Day 1 scope): still in-memory HashMap as before; DB-backed cart is Day 2.
     private final Map<Long, List<CartItemDto>> cartStore = new HashMap<>();
 
     public List<CartItemDto> getCart(Long userId) {
@@ -24,16 +26,22 @@ public class CartService {
     }
 
     public List<CartItemDto> addToCart(Long userId, CartItemDto dto) {
-        MenuItem item = menuItemRepository.findById(dto.getMenuItemId())
-                .orElseThrow(() -> new RuntimeException("Menu item not found"));
+        if (dto == null || dto.getMenuItemId() == null) {
+            throw new BadRequestException("Menu item is required");
+        }
+        if (dto.getQuantity() == null || dto.getQuantity() <= 0) {
+            throw new BadRequestException("Quantity must be positive");
+        }
 
-        if (!item.getAvailable()) {
-            throw new RuntimeException("Item is not available");
+        MenuItem item = menuItemRepository.findById(dto.getMenuItemId())
+                .orElseThrow(() -> new ResourceNotFoundException("Menu item not found"));
+
+        if (!Boolean.TRUE.equals(item.getAvailable())) {
+            throw new BadRequestException("Item is not available");
         }
 
         List<CartItemDto> cart = cartStore.getOrDefault(userId, new ArrayList<>());
 
-        // if item already in cart, update quantity
         Optional<CartItemDto> existing = cart.stream()
                 .filter(i -> i.getMenuItemId().equals(dto.getMenuItemId()))
                 .findFirst();
@@ -41,7 +49,8 @@ public class CartService {
         if (existing.isPresent()) {
             existing.get().setQuantity(existing.get().getQuantity() + dto.getQuantity());
         } else {
-            cart.add(dto);
+            // Store a copy so later caller mutations of the request DTO cannot corrupt the cart.
+            cart.add(new CartItemDto(dto.getMenuItemId(), dto.getQuantity()));
         }
 
         cartStore.put(userId, cart);
@@ -49,6 +58,10 @@ public class CartService {
     }
 
     public List<CartItemDto> updateCartItem(Long userId, Long menuItemId, Integer quantity) {
+        if (quantity == null) {
+            throw new BadRequestException("Quantity is required");
+        }
+
         List<CartItemDto> cart = cartStore.getOrDefault(userId, new ArrayList<>());
 
         if (quantity <= 0) {
@@ -73,8 +86,12 @@ public class CartService {
         BigDecimal total = BigDecimal.ZERO;
 
         for (CartItemDto item : cart) {
+            if (item.getQuantity() == null || item.getQuantity() <= 0) {
+                throw new BadRequestException("Quantity must be positive");
+            }
             MenuItem menuItem = menuItemRepository.findById(item.getMenuItemId())
-                    .orElseThrow(() -> new RuntimeException("Menu item not found"));
+                    .orElseThrow(() -> new ResourceNotFoundException("Menu item not found"));
+            // Server-side price only; client-supplied prices are never trusted.
             total = total.add(menuItem.getPrice()
                     .multiply(BigDecimal.valueOf(item.getQuantity())));
         }

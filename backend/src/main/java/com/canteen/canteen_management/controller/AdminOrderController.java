@@ -1,5 +1,6 @@
 package com.canteen.canteen_management.controller;
 
+import com.canteen.canteen_management.dto.OrderResponse;
 import com.canteen.canteen_management.entity.Order;
 import com.canteen.canteen_management.service.AdminOrderService;
 import lombok.RequiredArgsConstructor;
@@ -17,25 +18,25 @@ public class AdminOrderController {
 
     // Get all orders in FIFO queue (oldest first)
     @GetMapping("/queue")
-    public ResponseEntity<List<Order>> getOrderQueue() {
+    public ResponseEntity<List<OrderResponse>> getOrderQueue() {
         return ResponseEntity.ok(adminOrderService.getOrderQueue());
     }
 
     // Get orders by status
     @GetMapping("/status/{status}")
-    public ResponseEntity<List<Order>> getOrdersByStatus(@PathVariable Order.OrderStatus status) {
+    public ResponseEntity<List<OrderResponse>> getOrdersByStatus(@PathVariable Order.OrderStatus status) {
         return ResponseEntity.ok(adminOrderService.getOrdersByStatus(status));
     }
 
     // Get all orders (for admin dashboard overview)
     @GetMapping
-    public ResponseEntity<List<Order>> getAllOrders() {
+    public ResponseEntity<List<OrderResponse>> getAllOrders() {
         return ResponseEntity.ok(adminOrderService.getAllOrders());
     }
 
-    // Update order status
+    // Update order status (validated against the AGENTS lifecycle in AdminOrderService)
     @PatchMapping("/{orderId}/status")
-    public ResponseEntity<Order> updateOrderStatus(
+    public ResponseEntity<OrderResponse> updateOrderStatus(
             @PathVariable Long orderId,
             @RequestParam Order.OrderStatus status) {
         return ResponseEntity.ok(adminOrderService.updateOrderStatus(orderId, status));
@@ -43,25 +44,25 @@ public class AdminOrderController {
 
     // Mark order as preparing
     @PatchMapping("/{orderId}/prepare")
-    public ResponseEntity<Order> markPreparing(@PathVariable Long orderId) {
+    public ResponseEntity<OrderResponse> markPreparing(@PathVariable Long orderId) {
         return ResponseEntity.ok(adminOrderService.updateOrderStatus(orderId, Order.OrderStatus.PREPARING));
     }
 
     // Mark order as ready
     @PatchMapping("/{orderId}/ready")
-    public ResponseEntity<Order> markReady(@PathVariable Long orderId) {
+    public ResponseEntity<OrderResponse> markReady(@PathVariable Long orderId) {
         return ResponseEntity.ok(adminOrderService.updateOrderStatus(orderId, Order.OrderStatus.READY));
     }
 
-    // Mark order as completed
+    // Mark order as collected (path kept as /complete for existing frontend compatibility)
     @PatchMapping("/{orderId}/complete")
-    public ResponseEntity<Order> markCompleted(@PathVariable Long orderId) {
-        return ResponseEntity.ok(adminOrderService.updateOrderStatus(orderId, Order.OrderStatus.COMPLETED));
+    public ResponseEntity<OrderResponse> markCompleted(@PathVariable Long orderId) {
+        return ResponseEntity.ok(adminOrderService.updateOrderStatus(orderId, Order.OrderStatus.COLLECTED));
     }
 
     // Get order details
     @GetMapping("/{orderId}")
-    public ResponseEntity<Order> getOrderDetails(@PathVariable Long orderId) {
+    public ResponseEntity<OrderResponse> getOrderDetails(@PathVariable Long orderId) {
         return ResponseEntity.ok(adminOrderService.getOrderById(orderId));
     }
 }

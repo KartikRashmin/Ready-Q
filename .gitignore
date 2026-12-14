@@ -35,7 +35,8 @@ build/
 ### Local secrets ###
 .env
 .env.*
-src/main/resources/application-local.properties
+**/application-local.properties
+!**/application-local.properties.example
 
 ### Frontend ###
 frontend/node_modules/
