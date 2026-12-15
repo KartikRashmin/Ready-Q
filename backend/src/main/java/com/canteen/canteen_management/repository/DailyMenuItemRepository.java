@@ -24,4 +24,12 @@ public interface DailyMenuItemRepository extends JpaRepository<DailyMenuItem, Lo
     int decrementStock(@Param("dailyMenuId") Long dailyMenuId,
                          @Param("menuItemId") Long menuItemId,
                          @Param("qty") int qty);
+
+    // Cancel-restock: unconditional add-back for an order's snapshot quantities.
+    @Modifying
+    @Query("UPDATE DailyMenuItem d SET d.stockQuantity = d.stockQuantity + :qty "
+            + "WHERE d.dailyMenu.id = :dailyMenuId AND d.menuItem.id = :menuItemId")
+    int restoreStock(@Param("dailyMenuId") Long dailyMenuId,
+                       @Param("menuItemId") Long menuItemId,
+                       @Param("qty") int qty);
 }

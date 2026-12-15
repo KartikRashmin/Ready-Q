@@ -3,11 +3,14 @@ package com.canteen.canteen_management.service;
 import com.canteen.canteen_management.dto.OrderResponse;
 import com.canteen.canteen_management.entity.Order;
 import com.canteen.canteen_management.exception.BadRequestException;
+import com.canteen.canteen_management.exception.ConflictException;
 import com.canteen.canteen_management.exception.ResourceNotFoundException;
 import com.canteen.canteen_management.repository.OrderRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.EnumMap;
 import java.util.EnumSet;
@@ -21,6 +24,8 @@ public class AdminOrderService {
 
     private final OrderRepository orderRepository;
     private final SseService sseService;
+    private final PaymentService paymentService;
+    private final PickupService pickupService;
 
     // AGENTS lifecycle: PLACED -> ACCEPTED -> PREPARING -> READY -> COLLECTED
     // CANCELLED only from PLACED or ACCEPTED.
@@ -39,27 +44,36 @@ public class AdminOrderService {
         ALLOWED_TRANSITIONS.put(Order.OrderStatus.CANCELLED, EnumSet.noneOf(Order.OrderStatus.class));
     }
 
+    private OrderResponse toResponse(Order order) {
+        return OrderResponse.from(order, pickupService.tokenCodeFor(order));
+    }
+
+    private List<OrderResponse> toResponses(List<Order> orders) {
+        var tokenCodes = pickupService.tokenCodesFor(orders);
+        return orders.stream()
+                .map(order -> OrderResponse.from(order, tokenCodes.get(order.getId())))
+                .toList();
+    }
+
     @Transactional(readOnly = true)
     public List<OrderResponse> getOrderQueue() {
-        return orderRepository.findAllByOrderByCreatedAtAsc().stream()
-                .map(OrderResponse::from).toList();
+        return toResponses(orderRepository.findAllByOrderByCreatedAtAsc());
     }
 
     @Transactional(readOnly = true)
     public List<OrderResponse> getOrdersByStatus(Order.OrderStatus status) {
-        return orderRepository.findByStatus(status).stream()
-                .map(OrderResponse::from).toList();
+        return toResponses(orderRepository.findByStatus(status));
     }
 
     @Transactional(readOnly = true)
     public List<OrderResponse> getAllOrders() {
-        return orderRepository.findAll().stream()
-                .map(OrderResponse::from).toList();
+        return toResponses(orderRepository.findAll());
     }
 
     @Transactional
     public OrderResponse updateOrderStatus(Long orderId, Order.OrderStatus newStatus) {
-        Order order = orderRepository.findById(orderId)
+        // Locked fetch serializes lifecycle changes on this order (pay/cancel/verify too).
+        Order order = orderRepository.findByIdForUpdate(orderId)
                 .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
 
         Set<Order.OrderStatus> allowed = ALLOWED_TRANSITIONS.getOrDefault(order.getStatus(), Set.of());
@@ -68,8 +82,23 @@ public class AdminOrderService {
                     "Invalid order status transition: " + order.getStatus() + " -> " + newStatus);
         }
 
+        // Safeguard: no back door. Generic CANCELLED runs the shared cancel logic
+        // (restock + refund + token cancel); generic COLLECTED enforces PAID first.
+        if (newStatus == Order.OrderStatus.CANCELLED) {
+            Order cancelled = paymentService.cancelLockedOrder(order);
+            return toResponse(cancelled);
+        }
+        if (newStatus == Order.OrderStatus.COLLECTED
+                && order.getPaymentStatus() != Order.PaymentStatus.PAID) {
+            throw new ConflictException("Order must be paid before it can be collected");
+        }
+
         order.setStatus(newStatus);
         Order savedOrder = orderRepository.save(order);
+
+        if (newStatus == Order.OrderStatus.COLLECTED) {
+            pickupService.markUsedOnCollect(savedOrder);
+        }
 
         if (newStatus == Order.OrderStatus.READY) {
             String itemSummary = order.getOrderItems().stream()
@@ -77,20 +106,38 @@ public class AdminOrderService {
                 .reduce((left, right) -> left + ", " + right)
                 .orElse("your order");
 
-            sseService.sendNotification(
-                    order.getUser().getId(),
-                    "order-ready",
-                "Your order is ready: " + itemSummary + ". Please pick it up before it gets cold."
-            );
+            Long notifyUserId = order.getUser().getId();
+            String message = "Your order is ready: " + itemSummary + ". Please pick it up before it gets cold.";
+            // Fire only after the transaction commits, so a rolled-back READY never notifies.
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    sseService.sendNotification(notifyUserId, "order-ready", message);
+                }
+            });
         }
 
-        return OrderResponse.from(savedOrder);
+        return toResponse(savedOrder);
+    }
+
+    @Transactional
+    public OrderResponse confirmPayment(Long orderId) {
+        Order order = paymentService.confirmPaymentAtCounter(orderId);
+        return toResponse(order);
+    }
+
+    @Transactional
+    public OrderResponse cancelOrder(Long orderId) {
+        Order order = orderRepository.findByIdForUpdate(orderId)
+                .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
+        Order cancelled = paymentService.cancelLockedOrder(order);
+        return toResponse(cancelled);
     }
 
     @Transactional(readOnly = true)
     public OrderResponse getOrderById(Long orderId) {
         Order order = orderRepository.findWithItemsById(orderId)
                 .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
-        return OrderResponse.from(order);
+        return toResponse(order);
     }
 }

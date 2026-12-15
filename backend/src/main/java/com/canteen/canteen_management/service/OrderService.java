@@ -29,6 +29,8 @@ public class OrderService {
     private final CartRepository cartRepository;
     private final DailyMenuRepository dailyMenuRepository;
     private final DailyMenuItemRepository dailyMenuItemRepository;
+    private final PaymentService paymentService;
+    private final PickupService pickupService;
 
     // Single transaction: lock cart row (H1) -> re-read items under lock -> FOR SHARE today's
     // menu (M2) -> sorted atomic stock decrements -> server-priced total + snapshots ->
@@ -104,20 +106,44 @@ public class OrderService {
                 .notes(dto.getNotes())
                 .build();
 
-        Order savedOrder = orderRepository.save(order);
+        Order savedOrder = orderRepository.saveAndFlush(order);
         orderItems.forEach(item -> item.setOrder(savedOrder));
         List<OrderItem> savedItems = orderItemRepository.saveAll(orderItems);
         savedOrder.setOrderItems(savedItems);
 
+        // Day 3: unpaid payment row + opaque pickup token, created in the same transaction.
+        paymentService.createUnpaidPayment(savedOrder, dto.getPaymentMethod());
+        var pickupToken = pickupService.createTokenForOrder(savedOrder);
+
         cartService.clearCart(userId);
 
-        return OrderResponse.from(savedOrder);
+        return OrderResponse.from(savedOrder, pickupToken.getCode());
+    }
+
+    @Transactional
+    public OrderResponse paySimulated(Long orderId, Long userId) {
+        Order order = paymentService.paySimulated(orderId, userId);
+        return OrderResponse.from(order, pickupService.tokenCodeFor(order));
+    }
+
+    @Transactional
+    public OrderResponse cancelOrder(Long orderId, Long userId) {
+        Order order = orderRepository.findByIdForUpdate(orderId)
+                .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
+        if (order.getUser() == null || !userId.equals(order.getUser().getId())) {
+            throw new ResourceNotFoundException("Order not found");
+        }
+        Order cancelled = paymentService.cancelLockedOrder(order);
+        return OrderResponse.from(cancelled, pickupService.tokenCodeFor(cancelled));
     }
 
     @Transactional(readOnly = true)
     public List<OrderResponse> getUserOrders(Long userId) {
-        return orderRepository.findWithItemsByUserIdOrderByCreatedAtDesc(userId).stream()
-                .map(OrderResponse::from).toList();
+        List<Order> orders = orderRepository.findWithItemsByUserIdOrderByCreatedAtDesc(userId);
+        var tokenCodes = pickupService.tokenCodesFor(orders);
+        return orders.stream()
+                .map(order -> OrderResponse.from(order, tokenCodes.get(order.getId())))
+                .toList();
     }
 
     @Transactional(readOnly = true)
@@ -131,6 +157,6 @@ public class OrderService {
             throw new ResourceNotFoundException("Order not found");
         }
 
-        return OrderResponse.from(order);
+        return OrderResponse.from(order, pickupService.tokenCodeFor(order));
     }
 }

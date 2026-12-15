@@ -12,28 +12,36 @@ import java.util.concurrent.ConcurrentHashMap;
 @Service
 public class SseService {
 
-    // Store active SSE connections per user
+    // Store active SSE connections per user (latest tab wins)
     private final Map<Long, SseEmitter> emitters = new ConcurrentHashMap<>();
 
     public SseEmitter createEmitter(Long userId) {
         SseEmitter emitter = new SseEmitter(Long.MAX_VALUE);
 
+        // Conditional removes: a stale tab finishing must not evict a newer tab's emitter.
         emitter.onCompletion(() -> {
             log.info("SSE completed for user: {}", userId);
-            emitters.remove(userId);
+            emitters.remove(userId, emitter);
         });
 
         emitter.onTimeout(() -> {
             log.info("SSE timeout for user: {}", userId);
-            emitters.remove(userId);
+            emitters.remove(userId, emitter);
         });
 
         emitter.onError((e) -> {
             log.error("SSE error for user: {}", userId, e);
-            emitters.remove(userId);
+            emitters.remove(userId, emitter);
         });
 
-        emitters.put(userId, emitter);
+        SseEmitter previous = emitters.put(userId, emitter);
+        if (previous != null && previous != emitter) {
+            try {
+                previous.complete();
+            } catch (Exception ignored) {
+                // Already closed; nothing to clean up.
+            }
+        }
         log.info("SSE emitter created for user: {}", userId);
 
         // Send initial connection message
@@ -43,6 +51,7 @@ public class SseService {
                     .data("Connection established"));
         } catch (IOException e) {
             log.error("Error sending initial message", e);
+            emitters.remove(userId, emitter);
         }
 
         return emitter;
@@ -58,7 +67,7 @@ public class SseService {
                 log.info("Notification sent to user {}: {}", userId, message);
             } catch (IOException e) {
                 log.error("Failed to send notification to user {}", userId, e);
-                emitters.remove(userId);
+                emitters.remove(userId, emitter);
             }
         } else {
             log.warn("No active SSE connection for user: {}", userId);

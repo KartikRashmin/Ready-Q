@@ -38,4 +38,20 @@ public class OrderController {
             @PathVariable Long orderId) {
         return ResponseEntity.ok(orderService.getOrderByIdForUser(orderId, principal.getId()));
     }
+
+    // Simulated (demo) payment: the server verifies the amount from the DB order itself;
+    // no amount is accepted from the client.
+    @PostMapping("/{orderId}/pay-simulated")
+    public ResponseEntity<OrderResponse> paySimulated(
+            @AuthenticationPrincipal CustomUserPrincipal principal,
+            @PathVariable Long orderId) {
+        return ResponseEntity.ok(orderService.paySimulated(orderId, principal.getId()));
+    }
+
+    @PostMapping("/{orderId}/cancel")
+    public ResponseEntity<OrderResponse> cancelOrder(
+            @AuthenticationPrincipal CustomUserPrincipal principal,
+            @PathVariable Long orderId) {
+        return ResponseEntity.ok(orderService.cancelOrder(orderId, principal.getId()));
+    }
 }

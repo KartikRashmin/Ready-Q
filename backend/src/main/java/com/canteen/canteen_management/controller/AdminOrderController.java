@@ -65,4 +65,15 @@ public class AdminOrderController {
     public ResponseEntity<OrderResponse> getOrderDetails(@PathVariable Long orderId) {
         return ResponseEntity.ok(adminOrderService.getOrderById(orderId));
     }
+
+    // Pay-at-counter confirmation: cash received at the counter -> PAID (PAY_AT_COUNTER)
+    @PostMapping("/{orderId}/confirm-payment")
+    public ResponseEntity<OrderResponse> confirmPayment(@PathVariable Long orderId) {
+        return ResponseEntity.ok(adminOrderService.confirmPayment(orderId));
+    }
+
+    @PostMapping("/{orderId}/cancel")
+    public ResponseEntity<OrderResponse> cancelOrder(@PathVariable Long orderId) {
+        return ResponseEntity.ok(adminOrderService.cancelOrder(orderId));
+    }
 }
