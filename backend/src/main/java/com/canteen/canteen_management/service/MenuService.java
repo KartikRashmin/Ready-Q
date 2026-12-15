@@ -7,7 +7,9 @@ import com.canteen.canteen_management.entity.Category;
 import com.canteen.canteen_management.entity.MenuItem;
 import com.canteen.canteen_management.exception.ConflictException;
 import com.canteen.canteen_management.exception.ResourceNotFoundException;
+import com.canteen.canteen_management.repository.CartItemRepository;
 import com.canteen.canteen_management.repository.CategoryRepository;
+import com.canteen.canteen_management.repository.DailyMenuItemRepository;
 import com.canteen.canteen_management.repository.MenuItemRepository;
 import com.canteen.canteen_management.repository.OrderItemRepository;
 import lombok.RequiredArgsConstructor;
@@ -23,6 +25,8 @@ public class MenuService {
     private final MenuItemRepository menuItemRepository;
     private final CategoryRepository categoryRepository;
     private final OrderItemRepository orderItemRepository;
+    private final DailyMenuItemRepository dailyMenuItemRepository;
+    private final CartItemRepository cartItemRepository;
 
     @Transactional(readOnly = true)
     public List<MenuItemResponse> getAvailableItems() {
@@ -104,9 +108,11 @@ public class MenuService {
         MenuItem item = menuItemRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Item not found"));
 
-        if (orderItemRepository.existsByMenuItemId(id)) {
+        if (orderItemRepository.existsByMenuItemId(id)
+                || dailyMenuItemRepository.existsByMenuItemId(id)
+                || cartItemRepository.existsByMenuItemId(id)) {
             throw new ConflictException(
-                    "Cannot delete a menu item referenced by existing orders; mark it unavailable instead");
+                    "Cannot delete a menu item referenced by orders, daily menus, or carts; mark it unavailable instead");
         }
 
         menuItemRepository.delete(item);

@@ -3,6 +3,8 @@ package com.canteen.canteen_management.controller;
 import com.canteen.canteen_management.dto.CategoryResponse;
 import com.canteen.canteen_management.dto.MenuItemDto;
 import com.canteen.canteen_management.dto.MenuItemResponse;
+import com.canteen.canteen_management.dto.TodayMenuResponse;
+import com.canteen.canteen_management.service.DailyMenuService;
 import com.canteen.canteen_management.service.MenuService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -16,8 +18,14 @@ import java.util.List;
 public class MenuController {
 
     private final MenuService menuService;
+    private final DailyMenuService dailyMenuService;
 
     // ─── Public endpoints ───────────────────────────────
+
+    @GetMapping("/api/menu/today")
+    public ResponseEntity<TodayMenuResponse> getTodayMenu() {
+        return ResponseEntity.ok(dailyMenuService.getTodayMenu());
+    }
 
     @GetMapping("/api/menu")
     public ResponseEntity<List<MenuItemResponse>> getAvailableItems() {

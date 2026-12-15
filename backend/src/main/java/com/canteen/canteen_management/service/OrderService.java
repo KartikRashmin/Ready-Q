@@ -1,18 +1,21 @@
 package com.canteen.canteen_management.service;
 
-import com.canteen.canteen_management.dto.CartItemDto;
 import com.canteen.canteen_management.dto.OrderRequestDto;
 import com.canteen.canteen_management.dto.OrderResponse;
 import com.canteen.canteen_management.entity.*;
 import com.canteen.canteen_management.exception.BadRequestException;
+import com.canteen.canteen_management.exception.ConflictException;
 import com.canteen.canteen_management.exception.ResourceNotFoundException;
 import com.canteen.canteen_management.repository.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 @Service
@@ -21,28 +24,79 @@ public class OrderService {
 
     private final OrderRepository orderRepository;
     private final OrderItemRepository orderItemRepository;
-    private final MenuItemRepository menuItemRepository;
     private final UserRepository userRepository;
     private final CartService cartService;
+    private final CartRepository cartRepository;
+    private final DailyMenuRepository dailyMenuRepository;
+    private final DailyMenuItemRepository dailyMenuItemRepository;
 
-    @Transactional
+    // Single transaction: lock cart row (H1) -> re-read items under lock -> FOR SHARE today's
+    // menu (M2) -> sorted atomic stock decrements -> server-priced total + snapshots ->
+    // order/items -> cart clear. Any ConflictException rolls everything back (stock restored).
+    // READ_COMMITTED pinned explicitly (L-B): the H1 loser-re-read-after-cart-lock argument
+    // relies on per-statement snapshots seeing the winner's committed cart clear.
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public OrderResponse placeOrder(Long userId, OrderRequestDto dto) {
-        List<CartItemDto> cartItems = cartService.getCart(userId);
+        // H1: FOR UPDATE on the cart row serializes same-user double-clicks; the loser blocks
+        // here until the winner commits, then re-reads the (now empty) cart and gets 400.
+        if (cartRepository.findByUserIdForUpdate(userId).isEmpty()) {
+            throw new BadRequestException("Cart is empty");
+        }
+        List<CartItem> cartItems = new ArrayList<>(cartService.getCartItemsSorted(userId));
 
         if (cartItems.isEmpty()) {
             throw new BadRequestException("Cart is empty");
         }
 
+        // M2: FOR SHARE on today's menu row — parallel across students, but an admin
+        // unpublish/edit (UPDATE daily_menus) waits for active checkouts to finish.
+        DailyMenu todayMenu = dailyMenuRepository.findByMenuDateForShare(LocalDate.now())
+                .filter(menu -> menu.getStatus() == DailyMenu.Status.PUBLISHED)
+                .orElseThrow(() -> new ConflictException("Today's menu is not published yet"));
+
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
-        // Total is computed from server-side prices only (see CartService.getCartTotal).
-        BigDecimal total = cartService.getCartTotal(userId);
+        // Deadlock avoidance: acquire row locks (via conditional UPDATE) in ascending
+        // menuItemId order, regardless of cart insertion order.
+        cartItems.sort(Comparator.comparing(item -> item.getMenuItem().getId()));
 
-        // paymentStatus intentionally not set from the client: @PrePersist defaults it to UNPAID.
-        // Payment confirmation must stay separate from order placement (AGENTS rule 3).
+        BigDecimal total = BigDecimal.ZERO;
+        List<OrderItem> orderItems = new ArrayList<>();
+
+        // Order entity is built after the loop so failed decrements never persist anything;
+        // the transaction rollback would discard it anyway, but this keeps intent clear.
+        for (CartItem cartItem : cartItems) {
+            MenuItem menuItem = cartItem.getMenuItem();
+            if (menuItem == null) {
+                throw new ResourceNotFoundException("Menu item not found");
+            }
+            if (cartItem.getQuantity() == null || cartItem.getQuantity() <= 0) {
+                throw new BadRequestException("Quantity must be positive");
+            }
+            if (!Boolean.TRUE.equals(menuItem.getAvailable())) {
+                throw new ConflictException("Item is not available: " + menuItem.getName());
+            }
+
+            int rowsUpdated = dailyMenuItemRepository.decrementStock(
+                    todayMenu.getId(), menuItem.getId(), cartItem.getQuantity());
+            if (rowsUpdated != 1) {
+                throw new ConflictException(
+                        "Insufficient stock or item unavailable today: " + menuItem.getName());
+            }
+
+            total = total.add(menuItem.getPrice().multiply(BigDecimal.valueOf(cartItem.getQuantity())));
+            orderItems.add(OrderItem.builder()
+                    .menuItem(menuItem)
+                    .itemName(menuItem.getName()) // name snapshot
+                    .quantity(cartItem.getQuantity())
+                    .unitPrice(menuItem.getPrice()) // price snapshot
+                    .build());
+        }
+
         Order order = Order.builder()
                 .user(user)
+                .dailyMenu(todayMenu)
                 .totalPrice(total)
                 .status(Order.OrderStatus.PLACED)
                 .paymentStatus(Order.PaymentStatus.UNPAID)
@@ -51,31 +105,7 @@ public class OrderService {
                 .build();
 
         Order savedOrder = orderRepository.save(order);
-
-        List<OrderItem> orderItems = new ArrayList<>();
-        for (CartItemDto cartItem : cartItems) {
-            if (cartItem.getQuantity() == null || cartItem.getQuantity() <= 0) {
-                throw new BadRequestException("Quantity must be positive");
-            }
-            MenuItem menuItem = menuItemRepository.findById(cartItem.getMenuItemId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Menu item not found"));
-
-            // Re-check availability at checkout: it may have changed since cart-add.
-            if (!Boolean.TRUE.equals(menuItem.getAvailable())) {
-                throw new BadRequestException("Item is not available: " + menuItem.getName());
-            }
-
-            OrderItem orderItem = OrderItem.builder()
-                    .order(savedOrder)
-                    .menuItem(menuItem)
-                    .itemName(menuItem.getName()) // name snapshot
-                    .quantity(cartItem.getQuantity())
-                    .unitPrice(menuItem.getPrice()) // price snapshot
-                    .build();
-
-            orderItems.add(orderItem);
-        }
-
+        orderItems.forEach(item -> item.setOrder(savedOrder));
         List<OrderItem> savedItems = orderItemRepository.saveAll(orderItems);
         savedOrder.setOrderItems(savedItems);
 

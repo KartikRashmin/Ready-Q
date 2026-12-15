@@ -10,6 +10,7 @@ import java.util.List;
 public record OrderResponse(
         Long id,
         Long userId,
+        Long dailyMenuId,
         BigDecimal totalPrice,
         Order.OrderStatus status,
         Order.PaymentStatus paymentStatus,
@@ -26,6 +27,7 @@ public record OrderResponse(
         return new OrderResponse(
                 order.getId(),
                 order.getUser() != null ? order.getUser().getId() : null,
+                order.getDailyMenu() != null ? order.getDailyMenu().getId() : null,
                 order.getTotalPrice(),
                 order.getStatus(),
                 order.getPaymentStatus(),

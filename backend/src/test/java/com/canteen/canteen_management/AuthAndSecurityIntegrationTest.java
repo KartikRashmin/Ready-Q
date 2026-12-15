@@ -1,8 +1,12 @@
 package com.canteen.canteen_management;
 
 import com.canteen.canteen_management.entity.Category;
+import com.canteen.canteen_management.entity.DailyMenu;
+import com.canteen.canteen_management.entity.DailyMenuItem;
 import com.canteen.canteen_management.entity.MenuItem;
 import com.canteen.canteen_management.repository.CategoryRepository;
+import com.canteen.canteen_management.repository.DailyMenuItemRepository;
+import com.canteen.canteen_management.repository.DailyMenuRepository;
 import com.canteen.canteen_management.repository.MenuItemRepository;
 import com.canteen.canteen_management.repository.UserRepository;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -51,6 +55,12 @@ class AuthAndSecurityIntegrationTest {
 
     @Autowired
     private MenuItemRepository menuItemRepository;
+
+    @Autowired
+    private DailyMenuRepository dailyMenuRepository;
+
+    @Autowired
+    private DailyMenuItemRepository dailyMenuItemRepository;
 
     @Value("${jwt.secret}")
     private String jwtSecret;
@@ -244,6 +254,23 @@ class AuthAndSecurityIntegrationTest {
         MenuItem item = menuItemRepository.save(MenuItem.builder()
                 .category(category).name("Test Item " + UUID.randomUUID().toString().substring(0, 6))
                 .price(new BigDecimal("50.00")).available(true).veg(true).build());
+
+        // Day 2 checkout consumes today's published menu stock.
+        DailyMenu todayMenu = dailyMenuRepository.findByMenuDate(java.time.LocalDate.now())
+                .orElseGet(() -> dailyMenuRepository.save(DailyMenu.builder()
+                        .menuDate(java.time.LocalDate.now())
+                        .status(DailyMenu.Status.PUBLISHED)
+                        .publishedAt(java.time.LocalDateTime.now())
+                        .build()));
+        if (todayMenu.getStatus() != DailyMenu.Status.PUBLISHED) {
+            todayMenu.setStatus(DailyMenu.Status.PUBLISHED);
+            todayMenu.setPublishedAt(java.time.LocalDateTime.now());
+            dailyMenuRepository.save(todayMenu);
+        }
+        if (dailyMenuItemRepository.findByDailyMenuIdAndMenuItemId(todayMenu.getId(), item.getId()).isEmpty()) {
+            dailyMenuItemRepository.save(DailyMenuItem.builder()
+                    .dailyMenu(todayMenu).menuItem(item).stockQuantity(10).available(true).build());
+        }
 
         mockMvc.perform(post("/api/student/cart/add")
                         .header("Authorization", "Bearer " + tokenA)

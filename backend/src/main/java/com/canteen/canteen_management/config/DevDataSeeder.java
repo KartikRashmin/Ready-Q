@@ -1,9 +1,13 @@
 package com.canteen.canteen_management.config;
 
 import com.canteen.canteen_management.entity.Category;
+import com.canteen.canteen_management.entity.DailyMenu;
+import com.canteen.canteen_management.entity.DailyMenuItem;
 import com.canteen.canteen_management.entity.MenuItem;
 import com.canteen.canteen_management.entity.User;
 import com.canteen.canteen_management.repository.CategoryRepository;
+import com.canteen.canteen_management.repository.DailyMenuItemRepository;
+import com.canteen.canteen_management.repository.DailyMenuRepository;
 import com.canteen.canteen_management.repository.MenuItemRepository;
 import com.canteen.canteen_management.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -17,6 +21,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 // Local-dev-only seed data. Never active in the `test` profile or in production.
 // Seed passwords come from app.seed.admin-password / app.seed.student-password in the
@@ -32,6 +38,8 @@ public class DevDataSeeder implements ApplicationRunner {
     private final CategoryRepository categoryRepository;
     private final MenuItemRepository menuItemRepository;
     private final PasswordEncoder passwordEncoder;
+    private final DailyMenuRepository dailyMenuRepository;
+    private final DailyMenuItemRepository dailyMenuItemRepository;
 
     @Value("${app.seed.admin-password:}")
     private String seedAdminPassword;
@@ -78,6 +86,27 @@ public class DevDataSeeder implements ApplicationRunner {
                     .price(new BigDecimal("90.00")).prepTimeMinutes(5)
                     .available(true).veg(true).build());
         }
+
+        seedTodayMenu();
+    }
+
+    // Idempotent: only seeds when no menu exists for today; starter stock is 20 per catalog item.
+    private void seedTodayMenu() {
+        LocalDate today = LocalDate.now();
+        if (dailyMenuRepository.findByMenuDate(today).isPresent()) {
+            return;
+        }
+        DailyMenu menu = dailyMenuRepository.save(DailyMenu.builder()
+                .menuDate(today)
+                .status(DailyMenu.Status.PUBLISHED)
+                .publishedAt(LocalDateTime.now())
+                .build());
+        menuItemRepository.findAll().forEach(item -> dailyMenuItemRepository.save(DailyMenuItem.builder()
+                .dailyMenu(menu)
+                .menuItem(item)
+                .stockQuantity(20)
+                .available(true)
+                .build()));
     }
 
     private void seedUser(String name, String email, String password, User.Role role, String propertyName) {
