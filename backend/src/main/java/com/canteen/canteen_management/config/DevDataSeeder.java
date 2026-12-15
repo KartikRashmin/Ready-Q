@@ -7,6 +7,7 @@ import com.canteen.canteen_management.repository.CategoryRepository;
 import com.canteen.canteen_management.repository.MenuItemRepository;
 import com.canteen.canteen_management.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
@@ -18,11 +19,13 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 
 // Local-dev-only seed data. Never active in the `test` profile or in production.
-// Override the seed passwords via SEED_ADMIN_PASSWORD / SEED_STUDENT_PASSWORD env vars;
-// the defaults below are public local-dev placeholders only.
+// Seed passwords come from app.seed.admin-password / app.seed.student-password in the
+// local (git-ignored) config — there are deliberately no defaults in code. If a password
+// is omitted, that seed user is skipped with a warning log instead of crashing startup.
 @Component
 @Profile("local")
 @RequiredArgsConstructor
+@Slf4j
 public class DevDataSeeder implements ApplicationRunner {
 
     private final UserRepository userRepository;
@@ -30,17 +33,19 @@ public class DevDataSeeder implements ApplicationRunner {
     private final MenuItemRepository menuItemRepository;
     private final PasswordEncoder passwordEncoder;
 
-    @Value("${seed.admin.password:Admin@12345}")
+    @Value("${app.seed.admin-password:}")
     private String seedAdminPassword;
 
-    @Value("${seed.student.password:Student@12345}")
+    @Value("${app.seed.student-password:}")
     private String seedStudentPassword;
 
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
-        seedUser("Canteen Admin", "admin@canteen.local", seedAdminPassword, User.Role.ADMIN);
-        seedUser("Demo Student", "student@canteen.local", seedStudentPassword, User.Role.STUDENT);
+        seedUser("Canteen Admin", "admin@canteen.local", seedAdminPassword, User.Role.ADMIN,
+                "app.seed.admin-password");
+        seedUser("Demo Student", "student@canteen.local", seedStudentPassword, User.Role.STUDENT,
+                "app.seed.student-password");
 
         Category mainCourse = seedCategory("Main Course", 1);
         Category snacks = seedCategory("Snacks", 2);
@@ -75,7 +80,12 @@ public class DevDataSeeder implements ApplicationRunner {
         }
     }
 
-    private void seedUser(String name, String email, String password, User.Role role) {
+    private void seedUser(String name, String email, String password, User.Role role, String propertyName) {
+        if (password == null || password.isBlank()) {
+            log.warn("Skipping seed user {} — set {} in your local application-local.properties "
+                    + "(see application-local.properties.example) to seed it.", email, propertyName);
+            return;
+        }
         if (userRepository.existsByEmail(email)) {
             return;
         }

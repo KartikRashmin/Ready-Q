@@ -7,7 +7,10 @@ import com.canteen.canteen_management.repository.MenuItemRepository;
 import com.canteen.canteen_management.repository.UserRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.security.Keys;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -16,7 +19,10 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
+import javax.crypto.SecretKey;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.util.Date;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -45,6 +51,28 @@ class AuthAndSecurityIntegrationTest {
 
     @Autowired
     private MenuItemRepository menuItemRepository;
+
+    @Value("${jwt.secret}")
+    private String jwtSecret;
+
+    private String mintToken(String email, String signingSecret, long issuedAtMs, long expirationMs) {
+        SecretKey key = Keys.hmacShaKeyFor(signingSecret.getBytes(StandardCharsets.UTF_8));
+        return Jwts.builder()
+                .subject(email)
+                .issuedAt(new Date(issuedAtMs))
+                .expiration(new Date(expirationMs))
+                .signWith(key)
+                .compact();
+    }
+
+    private String mintTokenWithoutExpiration(String email, String signingSecret, long issuedAtMs) {
+        SecretKey key = Keys.hmacShaKeyFor(signingSecret.getBytes(StandardCharsets.UTF_8));
+        return Jwts.builder()
+                .subject(email)
+                .issuedAt(new Date(issuedAtMs))
+                .signWith(key)
+                .compact();
+    }
 
     private String uniqueEmail(String prefix) {
         return prefix + "-" + UUID.randomUUID().toString().substring(0, 8) + "@test.local";
@@ -102,6 +130,52 @@ class AuthAndSecurityIntegrationTest {
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.status").value(401))
                 .andExpect(jsonPath("$.error").value("Unauthorized"));
+    }
+
+    @Test
+    void expiredWellFormedJwtReturns401Json() throws Exception {
+        String email = uniqueEmail("expired-token");
+        registerAndGetToken(email, "Password@123");
+
+        long now = System.currentTimeMillis();
+        // Well-formed, correctly signed — but expired 1 hour ago (M-R1).
+        String expired = mintToken(email, jwtSecret, now - 7_200_000, now - 3_600_000);
+
+        mockMvc.perform(get("/api/student/orders")
+                        .header("Authorization", "Bearer " + expired))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401));
+    }
+
+    @Test
+    void tamperedSignatureJwtReturns401Json() throws Exception {
+        String email = uniqueEmail("tampered-token");
+        registerAndGetToken(email, "Password@123");
+
+        long now = System.currentTimeMillis();
+        // Unexpired and well-formed, but signed with the wrong secret (M-R1).
+        String forged = mintToken(email, "tampered-signing-secret-at-least-32-bytes!!",
+                now, now + 3_600_000);
+
+        mockMvc.perform(get("/api/student/orders")
+                        .header("Authorization", "Bearer " + forged))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401));
+    }
+
+    @Test
+    void tokenWithoutExpirationReturns401Json() throws Exception {
+        String email = uniqueEmail("no-exp-token");
+        registerAndGetToken(email, "Password@123");
+
+        // Correctly signed with the real test secret, but carries no exp claim:
+        // JwtService.extractClaims must reject it instead of accepting it perpetually (L-R3/M-1).
+        String noExpiration = mintTokenWithoutExpiration(email, jwtSecret, System.currentTimeMillis());
+
+        mockMvc.perform(get("/api/student/orders")
+                        .header("Authorization", "Bearer " + noExpiration))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401));
     }
 
     @Test

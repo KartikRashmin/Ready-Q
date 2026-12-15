@@ -27,12 +27,17 @@ public class CustomUserPrincipal implements UserDetails {
     }
 
     public static CustomUserPrincipal from(User user) {
+        if (user.getRole() == null) {
+            // IllegalArgumentException (not NPE) so JwtAuthFilter's catch maps it to a clean 401.
+            throw new IllegalArgumentException("User role must not be null");
+        }
         return new CustomUserPrincipal(
                 user.getId(),
                 user.getEmail(),
                 user.getPassword(),
                 user.getRole(),
-                !Boolean.FALSE.equals(user.getActive()));
+                // Fail closed: only an explicit TRUE enables the account (null/legacy rows denied).
+                Boolean.TRUE.equals(user.getActive()));
     }
 
     public Long getId() {

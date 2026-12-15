@@ -11,6 +11,7 @@ public class OrderRequestDto {
     @NotNull(message = "Payment method is required")
     private Order.PaymentMethod paymentMethod;
 
-    @Size(max = 500, message = "Notes must be at most 500 characters")
+    // Aligned to the VARCHAR(255) notes column in V1/entity (reviewer M1).
+    @Size(max = 255, message = "Notes must be at most 255 characters")
     private String notes;
 }

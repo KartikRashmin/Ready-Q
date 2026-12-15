@@ -1,9 +1,16 @@
 # Copy to application-local.properties (git-ignored) for local runs:
 #   SPRING_PROFILES_ACTIVE=local ./mvnw spring-boot:run
 # Generate a JWT secret with: openssl rand -hex 32
+# (startup fails fast if jwt.secret is missing or shorter than 32 UTF-8 bytes)
 spring.datasource.url=jdbc:postgresql://localhost:5432/canteen_db
 spring.datasource.username=your-local-db-user
 spring.datasource.password=your-local-db-password
-jwt.secret=${JWT_SECRET:replace-with-at-least-32-random-characters}
+jwt.secret=${JWT_SECRET}
 jwt.expiration=86400000
 spring.mvc.async.request-timeout=3600000
+
+# DevDataSeeder passwords (local profile only). No defaults exist in code:
+# if a line is omitted, that seed user is skipped with a warning log at startup.
+# Choose your own local passwords; never reuse them outside local dev.
+app.seed.admin-password=
+app.seed.student-password=
