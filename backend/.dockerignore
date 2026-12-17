@@ -1,0 +1,5 @@
+target/
+# Local secrets must never enter the image (profile is env-driven in containers)
+src/main/resources/application-local.properties
+.idea/
+*.iml
