@@ -1,7 +1,7 @@
 # AGENTS.md — Canteen Management System
 
 ## Project Overview
-- **Architecture:** Modular monolith (`backend/` Java Spring Boot + PostgreSQL, `frontend/` React).
+- **Architecture:** Modular monolith in a monorepo layout (`apps/api/` Java Spring Boot + PostgreSQL, `apps/web/` React, `packages/` shared code, `infra/docker/` compose).
 - **MVP Roles:** `STUDENT` and `ADMIN` only. Do not add extra roles without explicit approval.
   - Roles: `STUDENT` (`/api/student/**`) and `ADMIN` (`/api/admin/**`).
 - **Core Rule:** Preserve existing working functionality. Do not rewrite or expand scope without approval.
@@ -9,11 +9,12 @@
 - **Frontend UI system (Day 4):** React 18 + JavaScript + Tailwind + `shadcn/ui` (JS mode) + `sonner` + `react-router-dom` + `qrcode.react` (do not rewrite to TypeScript during the 5-day MVP).
 
 ## Repository Commands
-- Backend run: `cd backend && SPRING_PROFILES_ACTIVE=local ./mvnw spring-boot:run`
-- Backend test: `cd backend && ./mvnw test`
-- Backend compile check: `cd backend && ./mvnw -q test-compile`
-- Frontend dev: `cd frontend && npm run dev`
-- Frontend build: `cd frontend && npm run build`
+- Backend run: `cd apps/api && SPRING_PROFILES_ACTIVE=local ./mvnw spring-boot:run`
+- Backend test: `cd apps/api && ./mvnw test`
+- Backend compile check: `cd apps/api && ./mvnw -q test-compile`
+- Frontend dev: `cd apps/web && npm run dev`
+- Frontend build: `cd apps/web && npm run build`
+- Docker stack: `docker compose -f infra/docker/docker-compose.yml up --build`
 
 ## Non-Negotiable Engineering Rules
 1. **Inspect before editing:** Always read existing code, configs, and schemas before proposing or making changes.

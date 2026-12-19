@@ -38,14 +38,14 @@ Prerequisites: Java 21, Node 20, PostgreSQL.
 ```bash
 # 1) Database
 psql -U postgres -c "CREATE DATABASE canteen_db OWNER <you>;"
-#    point backend at it via backend/src/main/resources/application-local.properties
-#    (see backend/src/main/resources/application-local.properties.example)
+#    point backend at it via apps/api/src/main/resources/application-local.properties
+#    (see apps/api/src/main/resources/application-local.properties.example)
 
 # 2) Backend (local profile seeds admin/student + today's menu)
-cd backend && SPRING_PROFILES_ACTIVE=local ./mvnw spring-boot:run   # :8080
+cd apps/api && SPRING_PROFILES_ACTIVE=local ./mvnw spring-boot:run   # :8080
 
 # 3) Frontend
-cd frontend && npm install && npm run dev                          # :5173
+cd apps/web && npm install && npm run dev                          # :5173
 ```
 
 Seeded logins (local profile only, passwords from `app.seed.*` in your local config): `admin@canteen.local`, `student@canteen.local`.
@@ -53,10 +53,10 @@ Seeded logins (local profile only, passwords from `app.seed.*` in your local con
 ## Run with Docker (one command)
 
 ```bash
-cp .env.example .env
-# edit .env: set a real JWT_SECRET (openssl rand -hex 32), DB_PASSWORD,
+cp .env.example infra/docker/.env
+# edit infra/docker/.env: set a real JWT_SECRET (openssl rand -hex 32), DB_PASSWORD,
 # and SEED_ADMIN_PASSWORD / SEED_STUDENT_PASSWORD (or no demo logins are seeded)
-docker compose up --build
+docker compose -f infra/docker/docker-compose.yml up --build
 ```
 
 - Frontend: http://localhost:5173 · Backend: http://localhost:8080 · Health: http://localhost:8080/actuator/health
@@ -88,9 +88,10 @@ Order lifecycle: `PLACED → ACCEPTED → PREPARING → READY → COLLECTED` (`C
 ## Project structure
 
 ```
-backend/    Spring Boot API (config, controller, service, dto, entity, repository, exception)
-frontend/   React SPA (context, lib, components/ui, pages/{auth,student,admin})
-docker-compose.yml · .env.example · .github/workflows/ci.yml
+apps/api/   Spring Boot API (config, controller, service, dto, entity, repository, exception)
+apps/web/   React SPA (context, lib, components/ui, pages/{auth,student,admin})
+packages/   Shared code/contracts (reserved for future shared libs)
+infra/docker/docker-compose.yml · .env.example · .github/workflows/ci.yml · docs/
 ```
 
 ## CI
@@ -109,7 +110,7 @@ GitHub Actions runs backend tests against a PostgreSQL service container and the
 ## Verify
 
 ```bash
-cd backend && ./mvnw test        # against canteen_test (TEST_DB_* envs, see application-test.properties)
-cd frontend && npm run build
-docker compose up --build        # full-stack smoke
+cd apps/api && ./mvnw test       # against canteen_test (TEST_DB_* envs, see application-test.properties)
+cd apps/web && npm run build
+docker compose -f infra/docker/docker-compose.yml up --build   # full-stack smoke
 ```

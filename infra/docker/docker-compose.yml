@@ -1,5 +1,8 @@
-# ReadyQ Canteen — local one-command stack:  docker compose up --build
-# Copy .env.example to .env first and set a real JWT_SECRET (compose fails fast without it).
+# ReadyQ Canteen — local one-command stack (from repo root):
+#   docker compose -f infra/docker/docker-compose.yml up --build
+# Copy .env.example to infra/docker/.env first and set a real JWT_SECRET (compose fails fast without it).
+name: canteen-management
+
 services:
   db:
     image: postgres:16-alpine
@@ -20,7 +23,7 @@ services:
       retries: 10
 
   backend:
-    build: ./backend
+    build: ../../apps/api
     # Local profile so the DevDataSeeder creates demo accounts + today's menu.
     # DEV ONLY: hosted deploys should run the default (env-driven) profile instead.
     environment:
@@ -40,7 +43,7 @@ services:
 
   frontend:
     build:
-      context: ./frontend
+      context: ../../apps/web
       args:
         # Browser-reachable backend URL (build-time). Local default assumes backend on host :8080.
         VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8080}

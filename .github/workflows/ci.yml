@@ -40,7 +40,7 @@ jobs:
           java-version: "21"
           cache: maven
       - name: Run backend tests
-        working-directory: backend
+        working-directory: apps/api
         env:
           TEST_DB_URL: jdbc:postgresql://localhost:5432/canteen_test
           TEST_DB_USERNAME: postgres
@@ -57,9 +57,9 @@ jobs:
         with:
           node-version: "20"
           cache: npm
-          cache-dependency-path: frontend/package-lock.json
+          cache-dependency-path: apps/web/package-lock.json
       - name: Build frontend
-        working-directory: frontend
+        working-directory: apps/web
         env:
           VITE_API_BASE_URL: http://localhost:8080
         run: |
