@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { ClipboardList, QrCode } from "lucide-react";
+import { ClipboardList, CreditCard, QrCode } from "lucide-react";
 import { toast } from "sonner";
 import { apiRequest } from "@/lib/api.js";
 import { formatDateTime, formatMoney } from "@/lib/utils";
-import { STATUS_LABELS } from "@/lib/constants.js";
+import { STATUS_COLORS, STATUS_LABELS } from "@/lib/constants.js";
 import { ORDERS_REFRESH_EVENT } from "@/components/layout/StudentLayout.jsx";
 import OrderStatusStepper from "@/components/orders/OrderStatusStepper.jsx";
 import PickupQrDialog from "@/components/orders/PickupQrDialog.jsx";
@@ -22,8 +22,8 @@ import { EmptyState, ErrorState, LoadingRows } from "@/components/common/StateVi
 import { cn } from "@/lib/utils";
 
 const PAYMENT_BADGE_STYLES = {
-  PAID: "border-green-600 bg-green-50 text-green-700",
-  UNPAID: "border-amber-600 bg-amber-50 text-amber-700",
+  PAID: "border-tone-green-border bg-tone-green-bg text-tone-green-fg",
+  UNPAID: "border-tone-yellow-border bg-tone-yellow-bg text-tone-yellow-fg",
   REFUNDED: "border-slate-500 bg-slate-50 text-slate-600",
 };
 
@@ -95,7 +95,7 @@ export default function OrdersPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold">My Orders</h1>
+        <h1 className="text-[22px] font-semibold leading-7 tracking-tight">My Orders</h1>
         <p className="text-sm text-muted-foreground">Track your orders live — we'll notify you the moment yours is ready.</p>
       </div>
 
@@ -115,7 +115,12 @@ export default function OrdersPage() {
             <Card key={order.id}>
               <CardHeader className="pb-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <CardTitle className="text-base">
+                  <CardTitle className="text-base font-semibold">
+                    <span
+                      aria-hidden="true"
+                      className="mr-2 inline-block size-2.5 rounded-full align-middle"
+                      style={{ backgroundColor: STATUS_COLORS[order.status] || "#64748b" }}
+                    />
                     Order #{order.id}
                     <span className="ml-2 text-sm font-normal text-muted-foreground">{formatDateTime(order.createdAt)}</span>
                   </CardTitle>
@@ -137,20 +142,20 @@ export default function OrdersPage() {
                   {(order.items || []).map((item, idx) => (
                     <div key={idx} className="flex justify-between">
                       <span>{item.itemName} × {item.quantity}</span>
-                      <span className="text-muted-foreground">{formatMoney(Number(item.unitPrice) * item.quantity)}</span>
+                      <span className="tabular-nums text-muted-foreground">{formatMoney(Number(item.unitPrice) * item.quantity)}</span>
                     </div>
                   ))}
                   {order.notes && <p className="pt-1 text-muted-foreground">“{order.notes}”</p>}
-                  <div className="flex justify-between border-t pt-2 font-bold">
+                  <div className="flex justify-between border-t pt-2 font-semibold">
                     <span>Total</span>
-                    <span>{formatMoney(order.totalPrice)}</span>
+                    <span className="tabular-nums">{formatMoney(order.totalPrice)}</span>
                   </div>
                 </div>
 
                 <div className="flex flex-wrap gap-2">
                   {order.paymentStatus === "UNPAID" && order.status !== "CANCELLED" && order.status !== "COLLECTED" && (
                     <Button disabled={busyOrderId === order.id} onClick={() => handlePay(order)}>
-                      Pay Now (Simulated)
+                      <CreditCard className="mr-2 h-4 w-4" /> Pay Now (Simulated)
                     </Button>
                   )}
                   {cancellable(order) && (
@@ -168,7 +173,7 @@ export default function OrdersPage() {
                     </Button>
                   )}
                   {order.status === "READY" && (
-                    <span className="self-center text-sm font-medium text-green-700">
+                    <span className="w-full rounded-lg bg-tone-green-bg px-3 py-2 text-sm font-medium text-tone-green-fg sm:w-auto">
                       Ready — show your QR at the counter.{order.paymentStatus !== "PAID" && " Pay before pickup!"}
                     </span>
                   )}
@@ -184,7 +189,12 @@ export default function OrdersPage() {
 
       <PickupQrDialog order={qrOrder} open={!!qrOrder} onOpenChange={(open) => !open && setQrOrder(null)} />
 
-      <Dialog open={!!cancelTarget} onOpenChange={(open) => !open && setCancelTarget(null)}>
+      <Dialog
+        open={!!cancelTarget}
+        onOpenChange={(open) => {
+          if (!open && busyOrderId !== cancelTarget?.id) setCancelTarget(null);
+        }}
+      >
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Cancel order #{cancelTarget?.id}?</DialogTitle>
@@ -194,7 +204,7 @@ export default function OrdersPage() {
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setCancelTarget(null)}>Keep order</Button>
+            <Button variant="outline" disabled={busyOrderId === cancelTarget?.id} onClick={() => setCancelTarget(null)}>Keep order</Button>
             <Button variant="destructive" disabled={busyOrderId === cancelTarget?.id} onClick={handleCancel}>
               Yes, cancel order
             </Button>

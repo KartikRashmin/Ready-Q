@@ -84,7 +84,7 @@ export default function PickupCounterPage() {
                 "flex items-start gap-3 rounded-lg border p-4",
                 result.type === "success"
                   ? "border-green-600/40 bg-green-50 text-green-900"
-                  : "border-destructive/40 bg-destructive/5 text-destructive"
+                  : "border-destructive/40 bg-red-50 text-destructive"
               )}
               role="status"
             >

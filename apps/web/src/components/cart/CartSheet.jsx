@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Minus, Plus, ShoppingCart, Trash2 } from "lucide-react";
+import { ArrowRight, Minus, Plus, ShoppingCart, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useCart } from "@/context/CartContext.jsx";
 import { apiRequest } from "@/lib/api.js";
@@ -72,7 +72,7 @@ export default function CartSheet({ open, onOpenChange }) {
           <>
             <div className="flex-1 space-y-4 overflow-y-auto py-4">
               {items.map((item) => (
-                <div key={item.menuItemId} className="flex items-center gap-3 rounded-lg border p-3">
+                <div key={item.menuItemId} className="flex items-center gap-3 rounded-xl border bg-card p-3 shadow-[0_1px_2px_rgb(0_0_0/0.03)] ring-1 ring-border">
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold">{item.name}</p>
                     <p className="text-xs text-muted-foreground">
@@ -82,11 +82,11 @@ export default function CartSheet({ open, onOpenChange }) {
                       )}
                     </p>
                   </div>
-                  <div className="flex items-center gap-1">
+                  <div className="flex items-center gap-1 rounded-full border bg-muted p-0.5">
                     <Button
-                      variant="outline"
+                      variant="ghost"
                       size="icon"
-                      className="h-8 w-8"
+                      className="h-8 w-8 rounded-full"
                       aria-label={`Decrease quantity of ${item.name}`}
                       onClick={() =>
                         (item.quantity === 1
@@ -97,11 +97,11 @@ export default function CartSheet({ open, onOpenChange }) {
                     >
                       {item.quantity === 1 ? <Trash2 className="h-3.5 w-3.5" /> : <Minus className="h-3.5 w-3.5" />}
                     </Button>
-                    <span className="w-6 text-center text-sm font-semibold">{item.quantity}</span>
+                    <span className="w-6 text-center text-sm font-semibold tabular-nums">{item.quantity}</span>
                     <Button
-                      variant="outline"
+                      variant="ghost"
                       size="icon"
-                      className="h-8 w-8"
+                      className="h-8 w-8 rounded-full"
                       aria-label={`Increase quantity of ${item.name}`}
                       disabled={item.quantity >= item.stockQuantity}
                       onClick={() => updateQuantity(item.menuItemId, item.quantity + 1).catch((e) => toast.error(e.message))}
@@ -109,7 +109,7 @@ export default function CartSheet({ open, onOpenChange }) {
                       <Plus className="h-3.5 w-3.5" />
                     </Button>
                   </div>
-                  <span className="w-16 text-right text-sm font-semibold">{formatMoney(item.lineTotal)}</span>
+                  <span className="w-16 text-right text-sm font-semibold tabular-nums">{formatMoney(item.lineTotal)}</span>
                 </div>
               ))}
             </div>
@@ -140,9 +140,9 @@ export default function CartSheet({ open, onOpenChange }) {
                   maxLength={255}
                 />
               </div>
-              <div className="flex items-center justify-between text-base font-bold">
+              <div className="flex items-center justify-between text-base font-semibold">
                 <span>Total</span>
-                <span>{formatMoney(totalAmount)}</span>
+                <span className="tabular-nums">{formatMoney(totalAmount)}</span>
               </div>
             </div>
 
@@ -153,7 +153,7 @@ export default function CartSheet({ open, onOpenChange }) {
                 </p>
               )}
               <Button className="w-full" disabled={placing || hasUnavailableToday} onClick={handleCheckout}>
-                {placing ? "Placing order…" : "Place order"}
+                {placing ? "Placing order…" : <>Place order <ArrowRight className="ml-2 h-4 w-4" /></>}
               </Button>
             </SheetFooter>
           </>

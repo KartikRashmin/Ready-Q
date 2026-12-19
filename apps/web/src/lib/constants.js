@@ -19,6 +19,16 @@ export const STATUS_LABELS = {
   CANCELLED: "Cancelled",
 };
 
+// Shared status colors (admin dashboard + student orders).
+export const STATUS_COLORS = {
+  PLACED: "#0284c7",
+  ACCEPTED: "#7c3aed",
+  PREPARING: "#d97706",
+  READY: "#16a34a",
+  COLLECTED: "#64748b",
+  CANCELLED: "#dc2626",
+};
+
 export const PAYMENT_METHODS = ["CASH", "UPI", "CARD"];
 
 export const PAYMENT_METHOD_LABELS = {

@@ -64,7 +64,7 @@ export default function AdminLayout() {
   };
 
   return (
-    <div className="min-h-screen bg-muted/40 text-foreground lg:flex">
+    <div className="min-h-screen bg-muted text-foreground lg:flex">
       {/* Desktop sidebar — floating Panelo-style card */}
       <aside className="sticky top-0 hidden h-screen w-[272px] shrink-0 p-3 lg:flex">
         <div className="flex w-full flex-col rounded-2xl bg-card p-3 text-card-foreground shadow-[0_1px_2px_rgb(0_0_0/0.03)] ring-1 ring-border/70">
@@ -77,7 +77,7 @@ export default function AdminLayout() {
             <SidebarLinks />
           </div>
 
-          <div className="mt-auto rounded-xl bg-muted/60 p-3">
+          <div className="mt-auto rounded-xl bg-muted p-3">
             <div className="flex items-center gap-2.5">
               <span
                 aria-hidden="true"
@@ -120,7 +120,7 @@ export default function AdminLayout() {
           <div className="mt-1.5">
             <SidebarLinks onNavigate={() => setMobileOpen(false)} />
           </div>
-          <div className="mt-auto w-full rounded-xl bg-muted/60 p-3">
+          <div className="mt-auto w-full rounded-xl bg-muted p-3">
             <div className="flex items-center gap-2.5">
               <span
                 aria-hidden="true"

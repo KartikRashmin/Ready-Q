@@ -14,11 +14,15 @@ export default function OrderStatusStepper({ status }) {
         const done = index < currentIndex;
         const active = index === currentIndex;
         return (
-          <li key={step} className={cn("flex items-center", index < ORDER_STATUSES.length - 1 && "flex-1")}>
-            <div className="flex flex-col items-center gap-1">
+          <li
+            key={step}
+            aria-current={active ? "step" : undefined}
+            className={cn("flex min-w-0 items-center", index < ORDER_STATUSES.length - 1 && "flex-1")}
+          >
+            <div className="flex min-w-0 flex-col items-center gap-1">
               <span
                 className={cn(
-                  "flex h-7 w-7 items-center justify-center rounded-full border text-[11px] font-bold",
+                  "flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-[11px] font-bold transition-colors",
                   done && "border-primary bg-primary text-primary-foreground",
                   active && "border-primary bg-primary text-primary-foreground ring-4 ring-primary/20",
                   !done && !active && "border-muted-foreground/30 text-muted-foreground"
@@ -28,7 +32,7 @@ export default function OrderStatusStepper({ status }) {
               </span>
               <span
                 className={cn(
-                  "hidden whitespace-nowrap text-[10px] font-medium sm:block",
+                  "text-center text-[9px] font-medium leading-tight transition-colors sm:text-[10px]",
                   active ? "text-primary" : "text-muted-foreground"
                 )}
               >
@@ -36,7 +40,7 @@ export default function OrderStatusStepper({ status }) {
               </span>
             </div>
             {index < ORDER_STATUSES.length - 1 && (
-              <span className={cn("mx-1 mb-4 hidden h-0.5 flex-1 sm:block", index < currentIndex ? "bg-primary" : "bg-muted-foreground/20")} />
+              <span className={cn("mx-0.5 mb-4 block h-0.5 flex-1 transition-colors sm:mx-1", index < currentIndex ? "bg-primary" : "bg-muted-foreground/20")} />
             )}
           </li>
         );

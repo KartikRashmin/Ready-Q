@@ -41,7 +41,7 @@ export function EmptyState({ title, description, icon: Icon = Inbox, children })
 
 export function ErrorState({ message, onRetry }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-lg border border-destructive/40 bg-destructive/5 py-16 text-center">
+    <div className="flex flex-col items-center justify-center rounded-lg border border-destructive/40 bg-red-50 py-16 text-center">
       <AlertCircle className="mb-3 h-10 w-10 text-destructive" />
       <h3 className="text-lg font-semibold">Something went wrong</h3>
       <p className="mt-1 max-w-sm text-sm text-muted-foreground">{message || "Failed to load. Please try again."}</p>

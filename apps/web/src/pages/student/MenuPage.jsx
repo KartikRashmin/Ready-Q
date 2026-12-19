@@ -86,7 +86,7 @@ export default function MenuPage() {
   if (loading) {
     return (
       <div className="space-y-6">
-        <h1 className="text-2xl font-bold">Today's Menu</h1>
+        <h1 className="text-[22px] font-semibold leading-7 tracking-tight">Today's Menu</h1>
         <LoadingGrid count={6} />
       </div>
     );
@@ -95,7 +95,7 @@ export default function MenuPage() {
   if (error) {
     return (
       <div className="space-y-6">
-        <h1 className="text-2xl font-bold">Today's Menu</h1>
+        <h1 className="text-[22px] font-semibold leading-7 tracking-tight">Today's Menu</h1>
         <ErrorState message={error} onRetry={loadMenu} />
       </div>
     );
@@ -105,7 +105,7 @@ export default function MenuPage() {
     <div className="space-y-6 pb-20 md:pb-6">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h1 className="text-2xl font-bold">Today's Menu</h1>
+          <h1 className="text-[22px] font-semibold leading-7 tracking-tight">Today's Menu</h1>
           <p className="text-sm text-muted-foreground">
             {menu?.published
               ? `Live stock for ${menu.menuDate}. Checkout reserves your items instantly.`
@@ -133,17 +133,20 @@ export default function MenuPage() {
                 aria-label="Search dishes"
               />
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <CategoryChip active={category === "ALL"} onClick={() => setCategory("ALL")}>All</CategoryChip>
-              {categories.map((cat) => (
-                <CategoryChip key={cat} active={category === cat} onClick={() => setCategory(cat)}>
-                  {cat}
-                </CategoryChip>
-              ))}
-              <span className="mx-1 hidden h-6 w-px bg-border sm:block" />
-              <CategoryChip active={diet === "ALL"} onClick={() => setDiet("ALL")}>All</CategoryChip>
-              <CategoryChip active={diet === "VEG"} onClick={() => setDiet("VEG")}>Veg</CategoryChip>
-              <CategoryChip active={diet === "NON_VEG"} onClick={() => setDiet("NON_VEG")}>Non-veg</CategoryChip>
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="inline-flex max-w-full flex-wrap gap-1 rounded-[20px] bg-muted p-1" role="radiogroup" aria-label="Filter by category">
+                <CategoryChip active={category === "ALL"} onClick={() => setCategory("ALL")}>All</CategoryChip>
+                {categories.map((cat) => (
+                  <CategoryChip key={cat} active={category === cat} onClick={() => setCategory(cat)}>
+                    {cat}
+                  </CategoryChip>
+                ))}
+              </div>
+              <div className="inline-flex max-w-full flex-wrap gap-1 rounded-[20px] bg-muted p-1" role="radiogroup" aria-label="Filter by diet">
+                <CategoryChip active={diet === "ALL"} onClick={() => setDiet("ALL")}>All</CategoryChip>
+                <CategoryChip active={diet === "VEG"} onClick={() => setDiet("VEG")}>Veg</CategoryChip>
+                <CategoryChip active={diet === "NON_VEG"} onClick={() => setDiet("NON_VEG")}>Non-veg</CategoryChip>
+              </div>
             </div>
           </div>
 
@@ -155,7 +158,7 @@ export default function MenuPage() {
                 const qty = quantityOf(item.menuItemId);
                 const outOfStock = !item.available || item.stockQuantity <= 0;
                 return (
-                  <Card key={item.menuItemId} className={cn(outOfStock && "opacity-70")}>
+                  <Card key={item.menuItemId} className={cn("transition-shadow hover:shadow-md", outOfStock && "opacity-70 hover:shadow-sm")}>
                     <CardHeader className="pb-3">
                       <div className="flex items-start justify-between gap-2">
                         <CardTitle className="text-base">{item.name}</CardTitle>
@@ -168,29 +171,29 @@ export default function MenuPage() {
                         {item.category && <Badge variant="secondary">{item.category}</Badge>}
                         <StockBadge item={item} />
                       </div>
-                      <p className="text-lg font-bold">{formatMoney(item.price)}</p>
+                      <p className="text-lg font-semibold tabular-nums">{formatMoney(item.price)}</p>
                     </CardContent>
                     <CardFooter>
                       {qty === 0 ? (
                         <Button className="w-full" disabled={outOfStock} onClick={() => handleAdd(item)}>
-                          {outOfStock ? "Out of stock" : "Add"}
+                          {outOfStock ? "Out of stock" : <><Plus className="mr-1.5 h-4 w-4" /> Add</>}
                         </Button>
                       ) : (
-                        <div className="flex w-full items-center justify-between rounded-md border px-1 py-1">
+                        <div className="flex w-full items-center justify-between rounded-full border bg-muted px-1 py-1">
                           <Button
                             variant="ghost"
                             size="icon"
-                            className="h-8 w-8"
+                            className="h-8 w-8 rounded-full"
                             aria-label={`Decrease ${item.name}`}
                             onClick={() => handleSetQuantity(item, qty - 1)}
                           >
                             {qty === 1 ? <Trash2 className="h-4 w-4" /> : <Minus className="h-4 w-4" />}
                           </Button>
-                          <span className="font-semibold">{qty} in cart</span>
+                          <span className="font-semibold tabular-nums">{qty} in cart</span>
                           <Button
                             variant="ghost"
                             size="icon"
-                            className="h-8 w-8"
+                            className="h-8 w-8 rounded-full"
                             aria-label={`Increase ${item.name}`}
                             disabled={qty >= item.stockQuantity}
                             onClick={() => handleSetQuantity(item, qty + 1)}
@@ -228,10 +231,15 @@ export default function MenuPage() {
 function CategoryChip({ active, onClick, children }) {
   return (
     <button
+      type="button"
+      role="radio"
+      aria-checked={active}
       onClick={onClick}
       className={cn(
-        "rounded-full border px-3 py-1.5 text-sm font-medium transition-colors",
-        active ? "border-primary bg-primary text-primary-foreground" : "bg-background text-muted-foreground hover:border-primary/50 hover:text-foreground"
+        "rounded-full px-3 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        active
+          ? "bg-background font-medium text-foreground shadow-sm"
+          : "text-muted-foreground hover:text-foreground"
       )}
     >
       {children}
@@ -241,7 +249,7 @@ function CategoryChip({ active, onClick, children }) {
 
 function VegBadge({ veg }) {
   return veg ? (
-    <Badge className="border-green-600 bg-green-50 text-green-700" variant="outline">Veg</Badge>
+    <Badge className="border-tone-green-border bg-tone-green-bg text-tone-green-fg" variant="outline">Veg</Badge>
   ) : (
     <Badge className="border-red-600 bg-red-50 text-red-700" variant="outline">Non-veg</Badge>
   );
@@ -252,7 +260,11 @@ function StockBadge({ item }) {
     return <Badge variant="destructive">Out of stock</Badge>;
   }
   if (item.stockQuantity <= LOW_STOCK_THRESHOLD) {
-    return <Badge className="border-amber-600 bg-amber-50 text-amber-700" variant="outline">Only {item.stockQuantity} left</Badge>;
+    return <Badge className="border-tone-yellow-border bg-tone-yellow-bg text-tone-yellow-fg" variant="outline">Only {item.stockQuantity} left</Badge>;
   }
-  return <Badge variant="secondary">{item.stockQuantity} available</Badge>;
+  return (
+    <Badge className="border-tone-green-border bg-tone-green-bg text-tone-green-fg" variant="outline">
+      {item.stockQuantity} available
+    </Badge>
+  );
 }

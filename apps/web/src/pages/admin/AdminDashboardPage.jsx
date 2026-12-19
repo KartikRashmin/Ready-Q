@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { BellRing, Check, ClipboardList, Inbox, IndianRupee, RefreshCw, X } from "lucide-react";
 import { toast } from "sonner";
 import { apiRequest } from "@/lib/api.js";
-import { ALL_ORDER_STATUSES, STATUS_LABELS } from "@/lib/constants.js";
+import { ALL_ORDER_STATUSES, STATUS_COLORS, STATUS_LABELS } from "@/lib/constants.js";
 import { cn, formatDateTime, formatMoney } from "@/lib/utils";
 import { PieChart } from "@/components/panelo-ui/blocks/charts/pie-chart";
 import { Badge } from "@/components/ui/badge.jsx";
@@ -26,15 +26,6 @@ const STATUS_STYLES = {
   READY: "border-green-600 bg-green-50 text-green-700",
   COLLECTED: "border-slate-500 bg-slate-50 text-slate-600",
   CANCELLED: "border-red-600 bg-red-50 text-red-700",
-};
-
-const STATUS_COLORS = {
-  PLACED: "#0284c7",
-  ACCEPTED: "#7c3aed",
-  PREPARING: "#d97706",
-  READY: "#16a34a",
-  COLLECTED: "#64748b",
-  CANCELLED: "#dc2626",
 };
 
 function StatCard({ label, value, sub, icon: Icon, toneClass }) {

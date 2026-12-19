@@ -34,16 +34,18 @@ export default function PickupQrDialog({ order, open, onOpenChange }) {
         </DialogHeader>
 
         <div className="flex justify-center py-2">
-          <div className="rounded-xl border bg-white p-4">
+          <div className="rounded-2xl border bg-white p-4 shadow-sm ring-1 ring-border">
             <QRCodeSVG value={order.pickupToken} size={192} includeMargin={false} />
           </div>
         </div>
 
-        <div className="flex items-center justify-center gap-2">
-          <span className="font-mono text-2xl font-bold tracking-widest">{order.pickupToken}</span>
-          <Button variant="ghost" size="icon" onClick={handleCopy} aria-label="Copy pickup code">
-            <Copy className="h-4 w-4" />
-          </Button>
+        <div className="flex items-center justify-center">
+          <span className="inline-flex items-center gap-1 rounded-full bg-muted py-1 pl-4 pr-1">
+            <span className="font-mono text-xl font-bold tracking-widest tabular-nums sm:text-2xl">{order.pickupToken}</span>
+            <Button variant="ghost" size="icon" className="rounded-full" onClick={handleCopy} aria-label="Copy pickup code">
+              <Copy className="h-4 w-4" />
+            </Button>
+          </span>
         </div>
       </DialogContent>
     </Dialog>
