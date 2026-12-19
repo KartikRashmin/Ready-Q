@@ -43,6 +43,30 @@ export default {
           DEFAULT: "hsl(var(--card))",
           foreground: "hsl(var(--card-foreground))",
         },
+        // Panelo UI design tokens (added to src/styles.css by the Panelo install)
+        success: {
+          DEFAULT: "var(--success)",
+          solid: "var(--success-solid)",
+          foreground: "var(--success-foreground)",
+        },
+        warning: {
+          DEFAULT: "var(--warning)",
+          solid: "var(--warning-solid)",
+          foreground: "var(--warning-foreground)",
+        },
+        info: {
+          DEFAULT: "var(--info)",
+          solid: "var(--info-solid)",
+          foreground: "var(--info-foreground)",
+        },
+        tone: {
+          violet: { bg: "var(--tone-violet-bg)", border: "var(--tone-violet-border)", fg: "var(--tone-violet-fg)", solid: "var(--tone-violet-solid)" },
+          green: { bg: "var(--tone-green-bg)", border: "var(--tone-green-border)", fg: "var(--tone-green-fg)", solid: "var(--tone-green-solid)" },
+          blue: { bg: "var(--tone-blue-bg)", border: "var(--tone-blue-border)", fg: "var(--tone-blue-fg)", solid: "var(--tone-blue-solid)" },
+          cyan: { bg: "var(--tone-cyan-bg)", border: "var(--tone-cyan-border)", fg: "var(--tone-cyan-fg)", solid: "var(--tone-cyan-solid)" },
+          orange: { bg: "var(--tone-orange-bg)", border: "var(--tone-orange-border)", fg: "var(--tone-orange-fg)", solid: "var(--tone-orange-solid)" },
+          yellow: { bg: "var(--tone-yellow-bg)", border: "var(--tone-yellow-border)", fg: "var(--tone-yellow-fg)", solid: "var(--tone-yellow-solid)" },
+        },
       },
       borderRadius: {
         lg: "var(--radius)",

@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
-import { ClipboardList, LayoutDashboard, LogOut, Menu as MenuIcon, QrCode, UtensilsCrossed, X } from "lucide-react";
+import { ClipboardList, LayoutDashboard, LogOut, Menu as MenuIcon, QrCode, UtensilsCrossed } from "lucide-react";
+import BrandLogo from "@/components/BrandLogo.jsx";
 import { useAuth } from "@/context/AuthContext.jsx";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button.jsx";
@@ -13,9 +14,10 @@ const LINKS = [
   { to: "/admin/catalog", label: "Catalog", icon: UtensilsCrossed },
 ];
 
+// Panelo-style workspace sidebar rows: quiet at rest, soft fill when current.
 function SidebarLinks({ onNavigate }) {
   return (
-    <nav className="flex flex-col gap-1">
+    <nav aria-label="Admin" className="flex flex-col gap-px">
       {LINKS.map(({ to, label, icon: Icon }) => (
         <NavLink
           key={to}
@@ -23,17 +25,32 @@ function SidebarLinks({ onNavigate }) {
           onClick={onNavigate}
           className={({ isActive }) =>
             cn(
-              "flex items-center gap-3 rounded-md px-3 py-2.5 text-sm font-medium transition-colors",
-              isActive ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground"
+              "flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[14px] transition-[background-color,color] duration-150 hover:bg-foreground/[0.04] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              isActive
+                ? "bg-foreground/[0.055] font-medium text-foreground hover:bg-foreground/[0.055]"
+                : "text-foreground/80"
             )
           }
         >
-          <Icon className="h-4 w-4" />
-          {label}
+          {({ isActive }) => (
+            <>
+              <Icon className={cn("size-4 shrink-0", isActive ? "text-foreground" : "text-foreground/60")} />
+              <span className="min-w-0 flex-1 truncate">{label}</span>
+            </>
+          )}
         </NavLink>
       ))}
     </nav>
   );
+}
+
+function initials(name) {
+  return (name || "?")
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0].toUpperCase())
+    .join("");
 }
 
 export default function AdminLayout() {
@@ -47,30 +64,46 @@ export default function AdminLayout() {
   };
 
   return (
-    <div className="min-h-screen bg-background text-foreground lg:flex">
-      {/* Desktop sidebar */}
-      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r p-4 lg:flex">
-        <Link to="/admin/orders" className="mb-6 flex items-center gap-2 px-2 font-bold">
-          <UtensilsCrossed className="h-6 w-6 text-primary" />
-          ReadyQ Admin
-        </Link>
-        <SidebarLinks />
-        <div className="mt-auto border-t pt-4">
-          <p className="px-2 text-sm font-medium">{user?.name}</p>
-          <p className="px-2 text-xs text-muted-foreground">Administrator</p>
-          <Button variant="ghost" className="mt-2 w-full justify-start" onClick={handleLogout}>
-            <LogOut className="mr-2 h-4 w-4" /> Log out
-          </Button>
+    <div className="min-h-screen bg-muted/40 text-foreground lg:flex">
+      {/* Desktop sidebar — floating Panelo-style card */}
+      <aside className="sticky top-0 hidden h-screen w-[272px] shrink-0 p-3 lg:flex">
+        <div className="flex w-full flex-col rounded-2xl bg-card p-3 text-card-foreground shadow-[0_1px_2px_rgb(0_0_0/0.03)] ring-1 ring-border/70">
+          <Link to="/admin/orders" className="px-2 py-2" aria-label="ReadyQ Admin home">
+            <BrandLogo suffix="Admin" />
+          </Link>
+
+          <p className="mt-4 px-2 text-[13px] text-muted-foreground">Manage</p>
+          <div className="mt-1.5">
+            <SidebarLinks />
+          </div>
+
+          <div className="mt-auto rounded-xl bg-muted/60 p-3">
+            <div className="flex items-center gap-2.5">
+              <span
+                aria-hidden="true"
+                className="grid size-8 shrink-0 place-items-center rounded-full bg-primary text-[12px] font-semibold text-primary-foreground"
+              >
+                {initials(user?.name)}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium">{user?.name}</p>
+                <p className="text-xs text-muted-foreground">Administrator</p>
+              </div>
+              <Button variant="ghost" size="icon" className="shrink-0" onClick={handleLogout} aria-label="Log out" title="Log out">
+                <LogOut className="size-4" />
+              </Button>
+            </div>
+          </div>
         </div>
       </aside>
 
       {/* Mobile top bar */}
-      <div className="flex-1">
-        <header className="sticky top-0 z-40 flex h-14 items-center gap-3 border-b bg-background px-4 lg:hidden">
+      <div className="min-w-0 flex-1">
+        <header className="sticky top-0 z-40 flex h-14 items-center gap-3 border-b bg-card px-4 lg:hidden">
           <Button variant="ghost" size="icon" onClick={() => setMobileOpen(true)} aria-label="Open menu">
             <MenuIcon className="h-5 w-5" />
           </Button>
-          <span className="font-bold">ReadyQ Admin</span>
+          <BrandLogo suffix="Admin" iconClassName="h-8 w-8" textClassName="text-lg" />
         </header>
 
         <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
@@ -79,15 +112,30 @@ export default function AdminLayout() {
       </div>
 
       <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-        <SheetContent side="left" className="flex flex-col">
-          <SheetTitle className="mb-4 flex items-center gap-2">
-            <UtensilsCrossed className="h-5 w-5 text-primary" /> ReadyQ Admin
+        <SheetContent side="left" className="flex w-[272px] flex-col p-3">
+          <SheetTitle className="px-2 py-2">
+            <BrandLogo suffix="Admin" iconClassName="h-8 w-8" />
           </SheetTitle>
-          <SidebarLinks onNavigate={() => setMobileOpen(false)} />
-          <div className="mt-auto border-t pt-4">
-            <Button variant="ghost" className="w-full justify-start" onClick={handleLogout}>
-              <LogOut className="mr-2 h-4 w-4" /> Log out
-            </Button>
+          <p className="mt-4 px-2 text-[13px] text-muted-foreground">Manage</p>
+          <div className="mt-1.5">
+            <SidebarLinks onNavigate={() => setMobileOpen(false)} />
+          </div>
+          <div className="mt-auto w-full rounded-xl bg-muted/60 p-3">
+            <div className="flex items-center gap-2.5">
+              <span
+                aria-hidden="true"
+                className="grid size-8 shrink-0 place-items-center rounded-full bg-primary text-[12px] font-semibold text-primary-foreground"
+              >
+                {initials(user?.name)}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium">{user?.name}</p>
+                <p className="text-xs text-muted-foreground">Administrator</p>
+              </div>
+              <Button variant="ghost" size="icon" className="shrink-0" onClick={handleLogout} aria-label="Log out" title="Log out">
+                <LogOut className="size-4" />
+              </Button>
+            </div>
           </div>
         </SheetContent>
       </Sheet>
