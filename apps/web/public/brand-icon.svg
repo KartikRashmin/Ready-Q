@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1200">
+  <defs>
+    <linearGradient id="speed" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="440" y2="0">
+      <stop offset="0" stop-color="#ffd9ae"/>
+      <stop offset="0.45" stop-color="#ffa04d"/>
+      <stop offset="1" stop-color="#ff6a00"/>
+    </linearGradient>
+    <linearGradient id="q" gradientUnits="userSpaceOnUse" x1="380" y1="190" x2="950" y2="850">
+      <stop offset="0" stop-color="#ff9500"/>
+      <stop offset="1" stop-color="#ff5e00"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(0 100)">
+    <!-- speed lines -->
+    <rect x="155" y="295" width="290" height="82" rx="41" fill="url(#speed)"/>
+    <rect x="32" y="412" width="255" height="82" rx="41" fill="url(#speed)"/>
+    <rect x="60" y="529" width="225" height="82" rx="41" fill="url(#speed)"/>
+    <!-- Q tail -->
+    <line x1="652" y1="538" x2="985" y2="812" stroke="url(#q)" stroke-width="132" stroke-linecap="round"/>
+    <!-- Q ring -->
+    <circle cx="690" cy="500" r="308" fill="none" stroke="url(#q)" stroke-width="135"/>
+  </g>
+</svg>

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { LogOut, ShoppingCart, UtensilsCrossed } from "lucide-react";
+import { LogOut, ShoppingCart } from "lucide-react";
+import BrandLogo from "@/components/BrandLogo.jsx";
 import { toast } from "sonner";
 import { useAuth } from "@/context/AuthContext.jsx";
 import { useCart } from "@/context/CartContext.jsx";
@@ -49,9 +50,8 @@ export default function StudentLayout() {
     <div className="min-h-screen bg-background text-foreground">
       <header className="sticky top-0 z-40 border-b bg-background">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
-          <Link to="/menu" className="flex items-center gap-2 font-bold">
-            <UtensilsCrossed className="h-6 w-6 text-primary" />
-            <span>ReadyQ Canteen</span>
+          <Link to="/menu" aria-label="ReadyQ Canteen home">
+            <BrandLogo suffix="Canteen" />
           </Link>
 
           <nav className="flex items-center gap-6">

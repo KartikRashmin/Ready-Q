@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Eye, EyeOff, UtensilsCrossed } from "lucide-react";
+import { Eye, EyeOff } from "lucide-react";
+import BrandLogo from "@/components/BrandLogo.jsx";
 import { toast } from "sonner";
 import { useAuth } from "@/context/AuthContext.jsx";
 import { Button } from "@/components/ui/button.jsx";
@@ -57,7 +58,7 @@ export default function RegisterPage() {
     <div className="flex min-h-screen items-center justify-center bg-muted/40 p-4">
       <Card className="w-full max-w-md">
         <CardHeader className="items-center text-center">
-          <UtensilsCrossed className="mb-2 h-8 w-8 text-primary" />
+          <BrandLogo iconOnly iconClassName="mb-2 h-16 w-16" />
           <CardTitle>Create your account</CardTitle>
           <CardDescription>Register as a student to order from the canteen.</CardDescription>
         </CardHeader>
