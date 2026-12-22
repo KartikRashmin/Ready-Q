@@ -1,4 +1,4 @@
-# ReadyQ Canteen — Canteen Management System
+# Ready-Q Canteen — Canteen Management System
 
 A canteen ordering system for a college: students browse **today's published menu** with live stock, maintain a persistent cart, check out transactionally, pay (simulated/counter), and collect with an **opaque pickup QR code**. Admins manage the catalog, daily/future menus with stock, the order queue, counter payments, pickup verification, and a daily sales summary.
 
